@@ -101,6 +101,22 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
             self.assertGreaterEqual(f.tick, r["end_tick"])
         await p._abort()
 
+    async def test_async_agent_end_to_end(self):
+        from tests.test_async_agent import ScriptedModel
+        from rapid3d.vlm.async_agent import make_async_agent
+        from rapid3d.vlm.models import FAST
+        model = ScriptedModel(['{"actions": [["turn", 75, 0], ["w", 1000]], "memory": null}']
+                              + ['{"actions": [["w", 1000]], "memory": null}'] * 100, latency_ms=300)
+        agent = make_async_agent(FAST, client=lambda s: model, first_latency_s=0.3)
+        end = await asyncio.wait_for(run_episode(self.page, agent, "test_room", seed=1, speed=4), 15)
+        self.assertEqual(end["reason"], "success")
+        log = json.loads((self.page.run_dir / "log.json").read_text())
+        chunks = [e["event"] for e in log if e["type"] == "agent" and e["event"]["type"] == "chunk"]
+        self.assertGreaterEqual(len(chunks), 3)
+        released = [e for e in log if e["type"] == "input" and not e["keys"] and chunks[0]["start_tick"] < e["tick"] < end["tick"]]
+        self.assertEqual(released, [], "no key release between chunks when the model is fast enough")
+        await self.replay_ok(self.page.run_dir)
+
     async def test_run_episode_stops_the_agent_on_success(self):
         cancelled = asyncio.Event()
 

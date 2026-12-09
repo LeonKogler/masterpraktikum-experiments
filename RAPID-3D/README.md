@@ -36,7 +36,7 @@ uv run python -m rapid3d.serve                   # http://127.0.0.1:8780/
 | `web/test/` | Node tests (`npm test`) |
 | `web/scripts/replay.ts` | replays a logged episode and checks that it ends in the same state |
 | `python/rapid3d/gateway.py` | the gateway: `Page` (the four methods), `run_episode`, the HTTP API of the web app |
-| `python/rapid3d/agents/` | the agents, one file each, found automatically (`random_agent.py`, `sync_fast.py`, `sync_slow.py`) |
+| `python/rapid3d/agents/` | the agents, one file each, found automatically (`random_agent.py`, `sync_fast.py`, `sync_slow.py`, `async_fast.py`, `async_slow.py`) |
 | `python/rapid3d/vlm/` | shared code of the VLM agents, not part of the benchmark: E0's models, OpenRouter client, prompts (`prompts/`), E0-style action lists (`actions.py`: check, answer parser, `run_actions`), the synchronous loop |
 | `python/rapid3d/batch.py` | batches: one agent, one task, N runs; `batch.json` with results |
 | `python/rapid3d/serve.py`, `run.py` | start the server for the web app; run a batch from the command line |
@@ -113,6 +113,22 @@ action budget, release all keys, start the next turn. The prompt is E0's single-
   answer, prompt text without images; the first event (`agent_config`) holds model, provider,
   budget and the system prompt.
 - They need `OPENROUTER_API_KEY` in the environment of the server process.
+
+**Asynchronous VLM agents** (`async_fast.py`, `async_slow.py`; loop in `vlm/async_agent.py`).
+Same models, budgets, history and answer format as the synchronous ones; the model thinks while
+the actions run:
+
+- The model is called without a break: right after an answer (once its actions have started)
+  the agent takes the next frame and calls again.
+- A valid answer's action list (a chunk, at most the budget) starts at once and replaces the
+  running chunk, which is cut short there; the keys are not released in between. An invalid
+  answer changes nothing. When a chunk ends before the next answer, nothing is pressed.
+- With the newest image the model is told when its answer is expected (median of the last 5
+  answers, at the start the E0 p90) and which actions will run until then, e.g.
+  `[["w", 520], ["wait", 260]]` (computed by `actions_between` in `vlm/actions.py`).
+- The prompt (`vlm/prompts/system_async.txt`) differs from the sync one only in how turns work.
+- Each chunk is logged (`agent` event `chunk`), so the episode view draws thinking and acting
+  in two lanes that overlap; a chunk's acting ends where the next one starts.
 
 **Batches and results.** A batch plays one task N times with the seeds seed … seed+N−1.
 `runs/agent/<time>_<agent>_<task>/batch.json` holds the settings, one entry per episode

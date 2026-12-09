@@ -10,8 +10,11 @@ export interface Call {
   frameId: number;
   frameTick: number;
   answerTick: number;
-  /** Until the next frame was taken (or the episode ended): the time the answer acted. */
-  actUntil: number;
+  /** When the answer's actions ran (null for an invalid answer, or if they never started).
+   *  From the agent's "chunk" events if it logs them (asynchronous agent); otherwise from the
+   *  answer until the next frame (synchronous agent: it looks again when its actions end). */
+  actFrom: number | null;
+  actTo: number | null;
   ev: Record<string, unknown>;
 }
 
@@ -29,18 +32,26 @@ export function parseEpisode(events: Ev[]) {
   const frameTicks = [...frames.values()].sort((a, b) => a - b);
   const agentEvents = events.filter((e) => e.type === "agent").map((e) => ({ tick: e.tick, ev: e.event as Record<string, unknown> }));
   const config = agentEvents.find((a) => a.ev.type === "agent_config")?.ev ?? null;
+  const chunks = agentEvents.filter((a) => a.ev.type === "chunk").map((a) => a.ev as { call: number; start_tick: number; planned_ticks: number });
+  const chunkStarts = chunks.map((c) => c.start_tick).sort((a, b) => a - b);
   const calls: Call[] = agentEvents
     .filter((a) => a.ev.type === "model_call")
     .map((a, i) => {
-      const next = frameTicks.find((t) => t > a.tick);
-      return {
-        n: i + 1,
-        frameId: a.ev.frame_id as number,
-        frameTick: a.ev.frame_tick as number,
-        answerTick: a.tick,
-        actUntil: next ?? endTick,
-        ev: a.ev,
-      };
+      const n = (a.ev.call as number | undefined) ?? i + 1;
+      let actFrom: number | null = null;
+      let actTo: number | null = null;
+      if (chunks.length) {
+        const ch = chunks.find((c) => c.call === n);
+        if (ch) {
+          const next = chunkStarts.find((t) => t > ch.start_tick);
+          actFrom = ch.start_tick;
+          actTo = Math.min(ch.start_tick + ch.planned_ticks, next ?? Infinity, endTick);
+        }
+      } else if (a.ev.valid) {
+        actFrom = a.tick;
+        actTo = frameTicks.find((t) => t > a.tick) ?? endTick;
+      }
+      return { n, frameId: a.ev.frame_id as number, frameTick: a.ev.frame_tick as number, answerTick: a.tick, actFrom, actTo, ev: a.ev };
     });
   // the frame the agent was still thinking about when the episode ended (the newest frame, if
   // no call answered it; an older unanswered frame was taken again because it was too early)
@@ -61,7 +72,16 @@ export function parseEpisode(events: Ev[]) {
     cur = keys.length ? { from: e.tick, to: endTick, keys } : null;
     if (cur) segments.push(cur);
   }
+  // share of the time in which an answer's actions were running
+  const spans = calls.filter((c) => c.actFrom !== null).map((c) => [c.actFrom!, c.actTo!] as const).sort((a, b) => a[0] - b[0]);
+  let acting = 0;
+  let reach = 0;
+  for (const [a, b] of spans) {
+    if (b > reach) acting += b - Math.max(a, reach);
+    reach = Math.max(reach, b);
+  }
   return {
+    acting,
     start: events.find((e) => e.type === "episode_start"),
     end,
     endTick,

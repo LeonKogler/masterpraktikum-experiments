@@ -107,8 +107,17 @@ def parse_answer(kind: str, text: str, keys: Iterable[str]) -> tuple[dict | None
     return obj, None, notes
 
 
+def planned_ticks(actions: Sequence[Sequence[Any]], max_ms: float | None = None) -> tuple[int, bool]:
+    """How many ticks run_actions will play this list for, and whether it will cut it."""
+    budget = None if max_ms is None else max(1, round(max_ms / 1000 * TICK_HZ))
+    total = sum(max(1, round(a[1] / 1000 * TICK_HZ)) for a in actions if a[0] != "turn")
+    if budget is not None and total > budget:
+        return budget, True
+    return total, False
+
+
 async def run_actions(page: Any, actions: Sequence[Sequence[Any]], speed: float = 1,
-                      max_ms: float | None = None) -> dict:
+                      max_ms: float | None = None, started: asyncio.Future | None = None) -> dict:
     """Play a valid action list through `page.act` (any object with that method).
 
     - Turns at the head of the list are sent together with the key press that follows them.
@@ -119,6 +128,8 @@ async def run_actions(page: Any, actions: Sequence[Sequence[Any]], speed: float 
     - After the list nothing is held. The call returns only once that last act (the release,
       with any turn at the end of the list) has taken effect, so a frame taken right after it
       shows the result of the whole list.
+    - started: a future that is set to the start tick as soon as the first act has been sent
+      (for callers that run the list as a task and need to know when it began).
     Returns {"start_tick", "end_tick", "ticks", "cut"}: the tick at which the first act and the
     final release applied, the planned length in ticks, and whether the list was cut.
     The timing comes from this process's clock, so a press can start or end up to about one
@@ -126,6 +137,30 @@ async def run_actions(page: Any, actions: Sequence[Sequence[Any]], speed: float 
     To replace a running list (e.g. when a new model answer arrives), cancel the task that runs
     it and start the new one: the new list's first act overrides the held keys.
     """
+    try:
+        r = await play_actions(page, actions, speed, max_ms, started)
+        end_tick = await page.act([], r["yaw"], r["pitch"])
+        if started is not None and not started.done():   # a list of turns only
+            started.set_result(end_tick)
+    except BaseException as e:
+        if started is not None and not started.done():
+            if isinstance(e, Exception):
+                started.set_exception(e)
+            else:
+                started.cancel()
+        raise
+    # The act applies at the next tick, at most one tick from now: wait for it, so the next
+    # frame does not show the view from before a final turn.
+    await asyncio.sleep(1 / (TICK_HZ * speed) + 0.002)
+    return {"start_tick": end_tick if r["start_tick"] is None else r["start_tick"], "end_tick": end_tick,
+            "ticks": r["ticks"], "cut": r["cut"]}
+
+
+async def play_actions(page: Any, actions: Sequence[Sequence[Any]], speed: float = 1, max_ms: float | None = None,
+                       started: asyncio.Future | None = None) -> dict:
+    """The key presses and waits of a list, without the final release (run_actions' first part).
+    Returns {"start_tick" (None if nothing was sent), "ticks", "cut", "yaw", "pitch"}: the last
+    two are turns at the end of the list that are still to be sent with the release."""
     loop = asyncio.get_running_loop()
     due = loop.time()
     budget = None if max_ms is None else max(1, round(max_ms / 1000 * TICK_HZ))
@@ -145,7 +180,10 @@ async def run_actions(page: Any, actions: Sequence[Sequence[Any]], speed: float 
                 break
         keys = [] if a[0] == "wait" else a[0].split("+")
         t = await page.act(keys, yaw, pitch)
-        start_tick = t if start_tick is None else start_tick
+        if start_tick is None:
+            start_tick = t
+            if started is not None and not started.done():
+                started.set_result(t)
         yaw = pitch = 0.0
         used += ticks
         due += ticks / (TICK_HZ * speed)
@@ -154,9 +192,53 @@ async def run_actions(page: Any, actions: Sequence[Sequence[Any]], speed: float 
             break
     if cut:
         yaw = pitch = 0.0                     # turns beyond the budget do not run
-    end_tick = await page.act([], yaw, pitch)
-    # The act applies at the next tick, at most one tick from now: wait for it, so the next
-    # frame does not show the view from before a final turn.
-    await asyncio.sleep(1 / (TICK_HZ * speed) + 0.002)
-    return {"start_tick": end_tick if start_tick is None else start_tick, "end_tick": end_tick,
-            "ticks": used, "cut": cut}
+    return {"start_tick": start_tick, "ticks": used, "cut": cut, "yaw": yaw, "pitch": pitch}
+
+
+def actions_between(actions: Sequence[Sequence[Any]], from_tick: int, to_tick: int,
+                    max_ms: float | None = None) -> list[list]:
+    """What a list played by run_actions does between `from_tick` and `to_tick` (counted from
+    its start), as an action list in ms: the part of each press or wait inside the window,
+    the turns that apply after `from_tick` and before `to_tick`, and ["wait", ms] for any time
+    after the list has ended (nothing is pressed then). Durations are rounded to whole ticks."""
+    budget = None if max_ms is None else max(1, round(max_ms / 1000 * TICK_HZ))
+    out: list[list] = []
+
+    def add(kind: str, ticks: int) -> None:
+        ms = round(ticks * 1000 / TICK_HZ)
+        if out and out[-1][0] == kind:
+            out[-1][1] += ms
+        else:
+            out.append([kind, ms])
+
+    played: list[tuple[int, list]] = []       # (tick from the start, action), as run_actions plays it
+    pending: list[list] = []                   # turns waiting for the next act
+    pos = 0
+    for a in actions:
+        if a[0] == "turn":
+            pending.append(a)
+            continue
+        ticks = max(1, round(a[1] / 1000 * TICK_HZ))
+        cut = budget is not None and pos + ticks > budget
+        if cut:
+            ticks = budget - pos
+            if ticks <= 0:
+                pending = []                   # turns beyond the budget do not run
+                break
+        played += [(pos, t) for t in pending] + [(pos, [a[0], ticks])]
+        pending = []
+        pos += ticks
+        if cut:
+            break
+    played += [(pos, t) for t in pending]      # sent with the release
+    for at, a in played:
+        if a[0] == "turn":
+            if from_tick < at < to_tick:       # at or before from_tick it has already applied
+                out.append(["turn", a[1], a[2]])
+            continue
+        lo, hi = max(at, from_tick), min(at + a[1], to_tick)
+        if hi > lo:
+            add(a[0], hi - lo)
+    if to_tick > max(pos, from_tick):
+        add("wait", to_tick - max(pos, from_tick))
+    return out

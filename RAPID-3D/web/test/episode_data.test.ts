@@ -29,10 +29,11 @@ const LOG: Ev[] = [
 test("calls: thinking from frame to answer, acting until the next frame", () => {
   const p = parseEpisode(LOG);
   assert.equal(p.endTick, 300);
-  assert.deepEqual(p.calls.map((c) => [c.n, c.frameTick, c.answerTick, c.actUntil, c.ev.valid]), [
-    [1, 0, 60, 92, true],
-    [2, 92, 150, 151, false],
+  assert.deepEqual(p.calls.map((c) => [c.n, c.frameTick, c.answerTick, c.actFrom, c.actTo]), [
+    [1, 0, 60, 60, 92],
+    [2, 92, 150, null, null],
   ]);
+  assert.equal(p.acting, 32);
   assert.equal(p.config?.budget_ms, 1000);
 });
 
@@ -45,4 +46,28 @@ test("held keys merge while the same keys stay held; turns are listed", () => {
 test("only the newest unanswered frame counts as pending at the end", () => {
   const p = parseEpisode(LOG);
   assert.deepEqual(p.pending, [[4, 181]]);
+});
+
+test("asynchronous agent: acting comes from the chunk events and overlaps thinking", () => {
+  const ach = (tick: number, call: number, start_tick: number, planned_ticks: number) =>
+    ev(tick, "agent", { event: { type: "chunk", call, start_tick, planned_ticks } });
+  const mc = (tick: number, n: number, frame_id: number, frame_tick: number) =>
+    ev(tick, "agent", { event: { type: "model_call", call: n, frame_id, frame_tick, valid: true, latency_s: 0.5 } });
+  const p = parseEpisode([
+    ev(0, "episode_start", { task: "test_room", seed: 1 }),
+    ev(0, "frame", { frame_id: 0 }),
+    mc(40, 1, 0, 0),
+    ach(41, 1, 41, 60),
+    ev(70, "frame", { frame_id: 1 }),
+    mc(100, 2, 1, 70),
+    ach(101, 2, 101, 60),
+    ev(130, "frame", { frame_id: 2 }),
+    ev(150, "episode_end", { reason: "success", tick: 150 }),
+  ]);
+  assert.deepEqual(p.calls.map((c) => [c.n, c.frameTick, c.answerTick, c.actFrom, c.actTo]), [
+    [1, 0, 40, 41, 101],
+    [2, 70, 100, 101, 150],
+  ]);
+  assert.equal(p.acting, 109);
+  assert.deepEqual(p.pending, [[2, 130]]);
 });

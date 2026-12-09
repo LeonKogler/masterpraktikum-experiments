@@ -31,7 +31,8 @@ function summary(p: Parsed): HTMLElement {
   ];
   if (p.calls.length) {
     rows.push(
-      ["Thinking (waiting for the model)", `${pct(think / total)} of the time`],
+      ["Thinking (a model call in flight)", `${pct(think / total)} of the time`],
+      ["Acting (an answer's actions running)", `${pct(p.acting / total)} of the time · idle ${pct(1 - p.acting / total)}`],
       ["Model calls", `${p.calls.length}, ${valid} valid`],
       ["Latency", `mean ${(lat.reduce((a, b) => a + b, 0) / lat.length).toFixed(2)} s · median ${lat[Math.floor(lat.length / 2)].toFixed(2)} s · max ${lat[lat.length - 1].toFixed(2)} s`],
       ["Cost", `${cost.toFixed(4)} $`],
@@ -45,7 +46,7 @@ function summary(p: Parsed): HTMLElement {
 /** The timeline as SVG; `seek` is called with a tick when it is clicked or dragged. */
 function timeline(p: Parsed, seek: (tick: number) => void, openCall: (n: number) => void) {
   const W = 1100, L = 92, R = 12, LANE = 30;
-  const lanes = [...(p.calls.length ? ["Model"] : []), "Keys", "Turns", "Frames"];
+  const lanes = [...(p.calls.length ? ["Thinking", "Acting"] : []), "Keys", "Turns", "Frames"];
   const H = lanes.length * LANE + 34;
   const x = (t: number) => L + (t / Math.max(1, p.endTick)) * (W - L - R);
   const y = (lane: string) => lanes.indexOf(lane) * LANE + 4;
@@ -71,19 +72,19 @@ function timeline(p: Parsed, seek: (tick: number) => void, openCall: (n: number)
 
   for (const c of p.calls) {
     const lat = typeof c.ev.latency_s === "number" ? `${(c.ev.latency_s as number).toFixed(2)} s` : "";
-    bar("Model", c.frameTick, c.answerTick, c.ev.valid ? "think" : "think invalid", `#${c.n} ${lat}`,
+    bar("Thinking", c.frameTick, c.answerTick, c.ev.valid ? "think" : "think invalid", `#${c.n} ${lat}`,
       `call ${c.n}: thinking ${sec(c.frameTick)} – ${sec(c.answerTick)} (${lat})${c.ev.valid ? "" : ` · invalid: ${String(c.ev.invalid_reason)}`}`, () => openCall(c.n));
-    if (c.ev.valid) {
+    if (c.actFrom !== null && c.actTo !== null) {
       let acts = "";
       try {
         acts = JSON.stringify(JSON.parse(String(c.ev.answer).replace(/^```(json)?|```$/g, "").trim()).actions);
       } catch {
         acts = "";
       }
-      bar("Model", c.answerTick, c.actUntil, "acting", acts, `call ${c.n}: acting ${sec(c.answerTick)} – ${sec(c.actUntil)}: ${acts}`, () => openCall(c.n));
+      bar("Acting", c.actFrom, c.actTo, "acting", acts, `call ${c.n}: acting ${sec(c.actFrom)} – ${sec(c.actTo)}: ${acts}`, () => openCall(c.n));
     }
   }
-  for (const [, t] of p.pending) bar("Model", t, p.endTick, "think pending", "…", "thinking when the episode ended");
+  for (const [, t] of p.pending) bar("Thinking", t, p.endTick, "think pending", "…", "thinking when the episode ended");
 
   const colors = new Map<string, string>();
   for (const seg of p.segments) {
@@ -121,7 +122,7 @@ function timeline(p: Parsed, seek: (tick: number) => void, openCall: (n: number)
     cursor.setAttribute("x2", String(x(tick)));
   };
   const legend = h("p", { class: "legend" },
-    ...(p.calls.length ? [h("span", { class: "sw think" }), " thinking (frame taken → answer) ", h("span", { class: "sw acting" }), " acting on the answer ", h("span", { class: "sw invalid" }), " invalid answer  "] : []),
+    ...(p.calls.length ? [h("span", { class: "sw think" }), " thinking (frame taken → answer) ", h("span", { class: "sw acting" }), " an answer's actions running ", h("span", { class: "sw invalid" }), " invalid answer  "] : []),
     ...[...colors].flatMap(([k, c]) => [h("span", { class: "sw", style: `background:${c}` }), ` ${k} `]),
     " ▲ turn  | frame sent to the agent",
   );
@@ -225,14 +226,15 @@ export function episodeView(app: HTMLElement, batchId: string, dir: string): () 
         }
         // what the agent was doing
         const held = p.segments.find((g) => g.from <= tick && tick < g.to);
-        const call = p.calls.find((c) => c.frameTick <= tick && tick < c.actUntil);
+        const thinking = p.calls.find((c) => c.frameTick <= tick && tick < c.answerTick);
+        const acting = p.calls.find((c) => c.actFrom !== null && c.actFrom <= tick && tick < (c.actTo ?? 0));
         const pend = p.pending.find(([, t2]) => t2 <= tick);
-        let what = "";
-        if (call && tick < call.answerTick) what = `thinking about frame ${call.frameId} (call ${call.n}) for ${((msOfTick(tick) - msOfTick(call.frameTick)) / 1000).toFixed(2)} s`;
-        else if (call) what = `acting on the answer of call ${call.n}`;
-        else if (pend) what = `thinking about frame ${pend[0]}; no answer before the end`;
-        doing.replaceChildren(h("b", {}, "Agent: "), what || "–", h("br", {}), h("b", {}, "Keys held: "), held ? held.keys.join(" + ") : "none");
-        const n = call?.n ?? null;
+        const what: string[] = [];
+        if (thinking) what.push(`thinking about frame ${thinking.frameId} (call ${thinking.n}) for ${((msOfTick(tick) - msOfTick(thinking.frameTick)) / 1000).toFixed(2)} s`);
+        else if (pend) what.push(`thinking about frame ${pend[0]}; no answer before the end`);
+        if (acting) what.push(`acting on the answer of call ${acting.n}`);
+        doing.replaceChildren(h("b", {}, "Agent: "), what.join(" · ") || "idle", h("br", {}), h("b", {}, "Keys held: "), held ? held.keys.join(" + ") : "none");
+        const n = thinking?.n ?? acting?.n ?? null;
         if (n !== current) {
           if (current !== null) cards.get(current)?.classList.remove("now");
           if (n !== null) cards.get(n)?.classList.add("now");

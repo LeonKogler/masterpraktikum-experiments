@@ -6,7 +6,7 @@ from pathlib import Path
 
 import asyncio
 
-from rapid3d.vlm.actions import check_actions, parse_answer, run_actions
+from rapid3d.vlm.actions import actions_between, check_actions, parse_answer, run_actions
 
 SPEC = json.loads((Path(__file__).with_name("action_cases.json")).read_text())
 KEYS = SPEC["keys"]
@@ -83,6 +83,25 @@ class RunActions(unittest.IsolatedAsyncioTestCase):
         page = FakePage()
         await run_actions(page, [["w", 1]], speed=1)
         self.assertAlmostEqual(page.calls[1][3] - page.calls[0][3], 1 / 60, delta=0.01)
+
+
+class Between(unittest.TestCase):
+    L = [["turn", -30, 0], ["w", 400], ["w+d", 200], ["turn", 10, 0], ["wait", 300]]
+
+    def test_window(self):
+        # the head turn applied at the start (tick 0) and is already done; after the list, nothing is pressed
+        self.assertEqual(actions_between(self.L, 0, 60), [["w", 400], ["w+d", 200], ["turn", 10, 0], ["wait", 400]])
+        self.assertEqual(actions_between(self.L, 12, 30), [["w", 200], ["w+d", 100]])
+        self.assertEqual(actions_between([], 0, 45), [["wait", 750]])
+
+    def test_budget_cut(self):
+        self.assertEqual(actions_between(self.L, 0, 60, max_ms=500), [["w", 400], ["w+d", 100], ["wait", 500]])
+        # a turn after a press cut at the budget does not run (as in run_actions)
+        self.assertEqual(actions_between([["w", 1000], ["turn", 10, 0], ["w", 500]], 0, 90, max_ms=1000),
+                         [["w", 1000], ["wait", 500]])
+        # a turn at the end of an uncut list goes out with the release
+        self.assertEqual(actions_between([["w", 500], ["turn", 10, 0]], 0, 60, max_ms=1000),
+                         [["w", 500], ["turn", 10, 0], ["wait", 500]])
 
 
 if __name__ == "__main__":
