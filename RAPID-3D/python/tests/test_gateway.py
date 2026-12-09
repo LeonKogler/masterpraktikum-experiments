@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from rapid3d.actions import run_actions
+from rapid3d.vlm.actions import run_actions
 from rapid3d.gateway import EpisodeEnded, Gateway, PlatformError, run_episode
 
 WEB = Path(__file__).resolve().parents[2] / "web"
@@ -91,6 +91,15 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((first_input["tick"], first_input["yaw"]), (applies, 75))
         self.assertEqual(sorted(x.name.split("_")[0] for x in (p.run_dir / "frames").iterdir()), ["00000", "00001"])
         await self.replay_ok(p.run_dir)
+
+    async def test_frame_after_run_actions_shows_the_final_turn(self):
+        p = self.page
+        await p.reset("test_room", seed=1)
+        for _ in range(10):
+            r = await run_actions(p, [["turn", 5, 0]])
+            f = await p.observe()
+            self.assertGreaterEqual(f.tick, r["end_tick"])
+        await p._abort()
 
     async def test_run_episode_stops_the_agent_on_success(self):
         cancelled = asyncio.Event()

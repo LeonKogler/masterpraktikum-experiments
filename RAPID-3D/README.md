@@ -36,10 +36,10 @@ uv run python -m rapid3d.serve                   # http://127.0.0.1:8780/
 | `web/test/` | Node tests (`npm test`) |
 | `web/scripts/replay.ts` | replays a logged episode and checks that it ends in the same state |
 | `python/rapid3d/gateway.py` | the gateway: `Page` (the four methods), `run_episode`, the HTTP API of the web app |
-| `python/rapid3d/agents/` | the agents, one file each, found automatically (`random_agent.py`) |
+| `python/rapid3d/agents/` | the agents, one file each, found automatically (`random_agent.py`, `sync_fast.py`, `sync_slow.py`) |
+| `python/rapid3d/vlm/` | shared code of the VLM agents, not part of the benchmark: E0's models, OpenRouter client, prompts (`prompts/`), E0-style action lists (`actions.py`: check, answer parser, `run_actions`), the synchronous loop |
 | `python/rapid3d/batch.py` | batches: one agent, one task, N runs; `batch.json` with results |
 | `python/rapid3d/serve.py`, `run.py` | start the server for the web app; run a batch from the command line |
-| `python/rapid3d/actions.py` | agent-side helpers for E0-style action lists: check, model-answer parser, `run_actions` |
 | `runs/` | output (not versioned) |
 
 ## How the platform works
@@ -92,14 +92,44 @@ for model calls, or wrap blocking ones in `await asyncio.to_thread(...)`.
 `random_agent.py` turns by a random angle (up to ±90°), then holds one or two random keys for
 200 to 5000 ms, again and again. Its random numbers come from the episode's seed.
 
+**Synchronous VLM agents** (`sync_fast.py`, `sync_slow.py`; loop in `vlm/sync_agent.py`). Each
+turn: take a frame, send it with the frames of the last two turns to the model, wait for the
+answer (nothing is pressed, the world keeps running), run the action list for at most the
+action budget, release all keys, start the next turn. The prompt is E0's single-model prompt
+(`vlm/prompts/system_sync.txt`) without the 4-action limit and with the budget instead.
+
+| Agent | Model (E0 pick, via OpenRouter) | E0 p90, 3 frames | Action budget |
+|---|---|---|---|
+| `sync_fast` | Gemma 4 31B @ ModelRun, reasoning off | 0.76 s | 1000 ms |
+| `sync_slow` | GPT-6 Luna (Medium) @ Google Vertex | 3.40 s | 4000 ms |
+
+- The budget is the model's E0 p90 rounded up to whole seconds. With answers about as long as
+  the budget, the agent thinks (idle) and acts about equally long. The asynchronous agents are
+  to use the same budget per action chunk, so the two modes differ only in idle time.
+- Longer lists are cut at the budget; the prompt then says "(cut off at 1000 ms)". An invalid
+  answer or a failed call runs nothing; the next prompt says why.
+- Thinking and action times in the prompt are game time from the platform's ticks.
+- Every call is logged (`agent` events of type `model_call`): latency, tokens, cost, raw
+  answer, prompt text without images; the first event (`agent_config`) holds model, provider,
+  budget and the system prompt.
+- They need `OPENROUTER_API_KEY` in the environment of the server process.
+
 **Batches and results.** A batch plays one task N times with the seeds seed … seed+N−1.
 `runs/agent/<time>_<agent>_<task>/batch.json` holds the settings, one entry per episode
 (result, time, deaths, number of acts, frames, agent events and lag events) and a summary
 (success rate, mean and median time to success, mean deaths); each episode has its own folder
 with frames, `log.json` and `end.json`. Stopping a batch aborts the running episode. The
-results view lists all batches and shows the episodes of each, with their logs.
+results view lists all batches and shows the episodes of each, with their logs. "details" opens
+one episode (`#/results/<batch>/<run>`, `web/src/app/episode_view.ts`):
 
-**E0-style action lists** are an agent-side helper (`rapid3d/actions.py`), not part of the platform:
+- a summary: result, share of time spent thinking and holding keys, calls, latency, cost;
+- a timeline: model calls (thinking from the frame to the answer, then acting on it; invalid
+  answers in red), held keys, turns, frames, lag; click a call to open its prompt;
+- a slider with play button: the episode re-simulated from the log at that tick (`Replayer`
+  in `replay.ts`), next to the last frame the agent had got and what it was doing;
+- every model call with its prompt as sent, images included, and the answer.
+
+**E0-style action lists** are an agent-side helper (`rapid3d/vlm/actions.py`), not part of the platform:
 
 ```json
 [["turn", -30, 0], ["w", 400], ["w+d", 200], ["wait", 300]]

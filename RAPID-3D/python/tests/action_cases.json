@@ -1,5 +1,5 @@
 {
-  "purpose": "Cases for the E0-style action-list check on the agent side (python/rapid3d/actions.py). The rules are those of the E0 checker (E0/scripts/e0_prompts.py), without a limit on the list length.",
+  "purpose": "Cases for the E0-style action-list check on the agent side (python/rapid3d/vlm/actions.py). The rules are those of the E0 checker (E0/scripts/e0_prompts.py), without a limit on the list length.",
   "keys": ["w", "a", "s", "d"],
   "cases": [
     {"actions": [["w", 400]], "valid": true},

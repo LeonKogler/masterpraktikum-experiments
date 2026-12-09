@@ -107,13 +107,20 @@ def parse_answer(kind: str, text: str, keys: Iterable[str]) -> tuple[dict | None
     return obj, None, notes
 
 
-async def run_actions(page: Any, actions: Sequence[Sequence[Any]], speed: float = 1) -> None:
+async def run_actions(page: Any, actions: Sequence[Sequence[Any]], speed: float = 1,
+                      max_ms: float | None = None) -> dict:
     """Play a valid action list through `page.act` (any object with that method).
 
     - Turns at the head of the list are sent together with the key press that follows them.
     - ["keys", ms] and ["wait", ms] last round(ms / 1000 * 60) ticks (at least one) of game
       time; at world speed `speed` that is that many ticks / (60 * speed) seconds.
-    - After the list nothing is held.
+    - max_ms: time budget of the list in game ms. A press that would go beyond it is
+      shortened, everything after it is dropped (turns too), and the list is "cut".
+    - After the list nothing is held. The call returns only once that last act (the release,
+      with any turn at the end of the list) has taken effect, so a frame taken right after it
+      shows the result of the whole list.
+    Returns {"start_tick", "end_tick", "ticks", "cut"}: the tick at which the first act and the
+    final release applied, the planned length in ticks, and whether the list was cut.
     The timing comes from this process's clock, so a press can start or end up to about one
     tick (17 ms) later than planned; the platform logs the tick at which each act applied.
     To replace a running list (e.g. when a new model answer arrives), cancel the task that runs
@@ -121,15 +128,35 @@ async def run_actions(page: Any, actions: Sequence[Sequence[Any]], speed: float 
     """
     loop = asyncio.get_running_loop()
     due = loop.time()
+    budget = None if max_ms is None else max(1, round(max_ms / 1000 * TICK_HZ))
+    used = 0
+    cut = False
+    start_tick = None
     yaw = pitch = 0.0
     for a in actions:
         if a[0] == "turn":
             yaw += a[1]
             pitch += a[2]
             continue
+        ticks = max(1, round(a[1] / 1000 * TICK_HZ))
+        if budget is not None and used + ticks > budget:
+            cut, ticks = True, budget - used
+            if ticks <= 0:
+                break
         keys = [] if a[0] == "wait" else a[0].split("+")
-        await page.act(keys, yaw, pitch)
+        t = await page.act(keys, yaw, pitch)
+        start_tick = t if start_tick is None else start_tick
         yaw = pitch = 0.0
-        due += max(1, round(a[1] / 1000 * TICK_HZ)) / (TICK_HZ * speed)
+        used += ticks
+        due += ticks / (TICK_HZ * speed)
         await asyncio.sleep(max(0.0, due - loop.time()))
-    await page.act([], yaw, pitch)
+        if cut:
+            break
+    if cut:
+        yaw = pitch = 0.0                     # turns beyond the budget do not run
+    end_tick = await page.act([], yaw, pitch)
+    # The act applies at the next tick, at most one tick from now: wait for it, so the next
+    # frame does not show the view from before a final turn.
+    await asyncio.sleep(1 / (TICK_HZ * speed) + 0.002)
+    return {"start_tick": end_tick if start_tick is None else start_tick, "end_tick": end_tick,
+            "ticks": used, "cut": cut}

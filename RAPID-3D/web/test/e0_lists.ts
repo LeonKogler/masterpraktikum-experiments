@@ -1,5 +1,5 @@
 // E0-style action lists, expanded to one TickInput per tick. The platform has no action lists
-// any more; agents that use them run them on their side (python/rapid3d/actions.py,
+// any more; agents that use them run them on their side (python/rapid3d/vlm/actions.py,
 // run_actions) with the same rules, timed by the wall clock instead of exact ticks:
 // - turns at the head of the list are applied in the first tick of the next key press;
 // - ["keys", ms] and ["wait", ms] last round(ms / 1000 * 60) ticks, at least one;

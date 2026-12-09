@@ -3,7 +3,8 @@
 //   #/play/<task>?seed=<n>   play one episode as a human
 //   #/agent                  agent mode: this tab runs the world for an agent; pick an agent,
 //                            a task and N runs and start a batch
-//   #/results                all agent batches; #/results/<id> one batch with its episodes
+//   #/results                all agent batches; #/results/<id> one batch with its episodes;
+//                            #/results/<id>/<run> one episode: timeline, replay, prompts
 
 import "./style.css";
 import { LiveClock } from "../platform/clock.ts";
@@ -14,22 +15,14 @@ import { AgentSession } from "../platform/session.ts";
 import { type TaskSpec } from "../platform/task.ts";
 import { TASKS } from "../tasks/index.ts";
 import { type Batch, type BatchStatus, batchFile, getBatch, listAgents, listBatches, percent, seconds, startBatch, stopBatch } from "./agent_runs.ts";
+import { type Child, h } from "./dom.ts";
+import { episodeView } from "./episode_view.ts";
 import { HumanInput } from "./human_input.ts";
 import { downloadJson, loadSettings, nextSeed, resultsFor, saveSettings, storeResult } from "./results.ts";
 
 const app = document.getElementById("app") as HTMLElement;
 let cleanup: (() => void) | null = null;
 
-type Child = Node | string | null | undefined | false;
-function h(tag: string, attrs: Record<string, string | ((e: Event) => void)> = {}, ...children: Child[]): HTMLElement {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (typeof v === "function") el.addEventListener(k.slice(2), v);
-    else el.setAttribute(k, v);
-  }
-  for (const c of children) if (c) el.append(c);
-  return el;
-}
 
 const CATEGORY_LABEL: Record<string, string> = {
   reflex: "Reflex",
@@ -454,7 +447,7 @@ function batchView(id: string): void {
       td(String(e.frames)),
       td(String(e.agent_events)),
       td(e.lag_events ? h("span", { class: "error" }, String(e.lag_events)) : "0"),
-      td(h("a", { href: batchFile(id, `${e.dir}/log.json`), download: `${id}_${e.dir}_log.json` }, "log")),
+      td(h("a", { href: `#/results/${id}/${e.dir}` }, "details"), " · ", h("a", { href: batchFile(id, `${e.dir}/log.json`), download: `${id}_${e.dir}_log.json` }, "log")),
     )));
     if (b.status !== "running" && timer) {
       clearInterval(timer);
@@ -492,6 +485,7 @@ function render(): void {
   const q = new URLSearchParams(query ?? "");
   if (parts[0] === "play" && parts[1]) playView(parts[1], Math.max(1, Number.parseInt(q.get("seed") ?? "1", 10) || 1));
   else if (parts[0] === "agent") agentView();
+  else if (parts[0] === "results" && parts[1] && parts[2]) cleanup = episodeView(app, decodeURIComponent(parts[1]), decodeURIComponent(parts[2]));
   else if (parts[0] === "results" && parts[1]) batchView(decodeURIComponent(parts[1]));
   else if (parts[0] === "results") resultsView();
   else listView();

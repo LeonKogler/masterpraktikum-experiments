@@ -6,7 +6,7 @@ from pathlib import Path
 
 import asyncio
 
-from rapid3d.actions import check_actions, parse_answer, run_actions
+from rapid3d.vlm.actions import check_actions, parse_answer, run_actions
 
 SPEC = json.loads((Path(__file__).with_name("action_cases.json")).read_text())
 KEYS = SPEC["keys"]
@@ -68,6 +68,16 @@ class RunActions(unittest.IsolatedAsyncioTestCase):
         t = [c[3] - page.calls[0][3] for c in page.calls]
         self.assertAlmostEqual(t[1], 24 / 60 / 4, delta=0.02)    # 400 ms = 24 ticks, at speed 4
         self.assertAlmostEqual(t[2], 30 / 60 / 4, delta=0.02)
+
+    async def test_time_budget_cuts_the_list(self):
+        page = FakePage()
+        r = await run_actions(page, [["w", 800], ["turn", 10, 0], ["d", 800], ["turn", 5, 0], ["a", 100]],
+                              speed=10, max_ms=1000)
+        self.assertEqual([c[:3] for c in page.calls], [(["w"], 0, 0), (["d"], 10, 0), ([], 0, 0)])
+        self.assertEqual((r["ticks"], r["cut"]), (60, True))
+        self.assertAlmostEqual(page.calls[2][3] - page.calls[0][3], 60 / 60 / 10, delta=0.02)
+        r = await run_actions(FakePage(), [["w", 500], ["turn", 5, 0]], max_ms=1000, speed=10)
+        self.assertEqual((r["ticks"], r["cut"]), (30, False))
 
     async def test_short_presses_last_one_tick(self):
         page = FakePage()
