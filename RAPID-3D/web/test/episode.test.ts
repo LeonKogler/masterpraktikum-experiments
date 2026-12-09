@@ -1,34 +1,29 @@
 // Episodes: time limit, success, determinism (R5) and replay from the log (R7).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkActions } from "../src/platform/actions.ts";
 import { LiveClock } from "../src/platform/clock.ts";
 import { Episode } from "../src/platform/episode.ts";
-import { Executor } from "../src/platform/executor.ts";
+import { HeldInput } from "../src/platform/input.ts";
 import { EventLog } from "../src/platform/log.ts";
 import { replay } from "../src/platform/replay.ts";
 import testRoom from "../src/tasks/test_room/task.ts";
 
-const acts = (raw: unknown) => {
-  const r = checkActions(raw, Object.keys(testRoom.keys));
-  if (!r.ok) throw new Error(r.error);
-  return r.actions;
-};
+type Act = { keys: string[]; yaw?: number; pitch?: number };
 
-/** A scripted agent that submits lists at fixed ticks. */
-function scripted(plan: Record<number, unknown>) {
-  const ex = new Executor();
-  const ep = new Episode({ task: testRoom, seed: 3, mode: "agent" }, ex, new EventLog(() => 0));
+/** A scripted agent that acts at fixed ticks, as the gateway's act does. */
+function scripted(plan: Record<number, Act>) {
+  const input = new HeldInput();
+  const ep = new Episode({ task: testRoom, seed: 3, mode: "agent" }, input, new EventLog(() => 0));
   while (!ep.end) {
-    const raw = plan[ep.tick];
-    if (raw) ex.submit(acts(raw));
+    const a = plan[ep.tick];
+    if (a) input.set(a.keys, a.yaw ?? 0, a.pitch ?? 0);
     ep.step();
   }
   return ep;
 }
 
 // from (-2.5, 2.5) the goal centre (2, -2) is at yaw 45 degrees, 6.36 m away
-const TO_GOAL = { 0: [["turn", 75, 0], ["w", 2000]], 130: [["w", 2000]] };
+const TO_GOAL: Record<number, Act> = { 0: { keys: ["w"], yaw: 75 } };
 
 test("walking to the green field ends the episode with success", () => {
   const ep = scripted(TO_GOAL);
@@ -38,7 +33,7 @@ test("walking to the green field ends the episode with success", () => {
 });
 
 test("an episode without success ends at the time limit (30 s = 1800 ticks)", () => {
-  const ep = scripted({ 0: [["turn", -90, 0], ["w", 1000]] });
+  const ep = scripted({ 0: { keys: ["w"], yaw: -90 }, 60: { keys: [] } });
   assert.equal(ep.end?.reason, "time_limit");
   assert.equal(ep.end?.tick, 1800);
 });
@@ -50,7 +45,15 @@ test("the same seed and inputs give the same episode", () => {
 });
 
 test("replaying the log gives the logged end state", () => {
-  for (const plan of [TO_GOAL, { 0: [["turn", 33.3, -7], ["w+d", 700], ["turn", -12.5, 3]], 200: [["a", 900]], 400: [["s+a", 2500]] }]) {
+  const wander: Record<number, Act> = {
+    0: { keys: ["w", "d"], yaw: 33.3, pitch: -7 },
+    42: { keys: [], yaw: -12.5, pitch: 3 },
+    200: { keys: ["a"] },
+    254: { keys: [] },
+    400: { keys: ["s", "a"] },
+    550: { keys: [] },
+  };
+  for (const plan of [TO_GOAL, wander]) {
     const ep = scripted(plan);
     const json = JSON.parse(JSON.stringify(ep.log.events));
     const { episode, original } = replay(testRoom, json);
@@ -63,7 +66,7 @@ test("the live clock runs 60 ticks per second of wall time, at any world speed",
   let fake = 0;
   for (const speed of [1, 2]) {
     fake = 0;
-    const ep = new Episode({ task: testRoom, seed: 1, mode: "agent", speed }, new Executor(), new EventLog(() => fake));
+    const ep = new Episode({ task: testRoom, seed: 1, mode: "agent", speed }, new HeldInput(), new EventLog(() => fake));
     const clock = new LiveClock(ep, speed, () => fake);
     clock.start();
     clock.stop();

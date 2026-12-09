@@ -5,30 +5,40 @@ One aiohttp server does three things:
   /ws          the WebSocket the agent page (#/agent) connects to
   /api/results human-baseline logs posted by the play view, written to runs/human/
 
-An agent harness uses it like this (see demo_agent.py):
+An agent is an async function `agent(page, info)` that uses the four methods of `Page`:
+
+    info  = await page.reset(task, seed)          # done for you by run_episode
+    frame = await page.observe()                  # Frame(frame_id, tick, time_ms, png)
+    tick  = await page.act(["w"], yaw=-30)        # hold w from the next tick on, turn once
+    tick  = await page.log({"type": "model_call", ...})   # into the same tick-stamped log
+
+and `run_episode` runs it for one episode:
 
     async with Gateway() as gw:
         print("open", gw.agent_url)
-        page = await gw.page()                       # waits until the agent page connects
-        info = await page.reset("test_room", seed=1)  # the clock starts at once
-        frame = await page.observe()                  # Frame(frame_id, tick, time_ms, png)
-        result = await page.act([["w", 400]])         # applied at the next tick
-        await page.log({"type": "model_call", ...})   # into the same tick-stamped log
-        end = await page.episode_end()
+        page = await gw.page()                    # waits until the agent page connects
+        end = await run_episode(page, agent, "test_room", seed=1)
+
+The episode ends on its own (success or time limit). run_episode then cancels the agent, so
+the agent needs no code for the end. If an agent call meets an ended episode, it raises
+EpisodeEnded, which run_episode also treats as a normal end.
 
 The page owns the clock: every answer carries the tick at which it happened. The gateway
 stores, per agent episode, runs/agent/<time>_<task>_seed<k>/ with every frame sent
-(frames/<id>_t<tick>.png), reset.json and, at the end, log.json (the page's full event log).
+(frames/<id>_t<tick>.png), reset.json and, at the end, log.json (the page's full event log)
+and end.json.
 """
 
 from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import itertools
 import json
 import re
 import time
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -42,11 +52,15 @@ SAFE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
 
 
 class PlatformError(RuntimeError):
-    """The page refused a request (e.g. unknown task, no running episode)."""
+    """The page refused a request (e.g. unknown task or key)."""
 
 
 class EpisodeEnded(RuntimeError):
-    """The episode ended while the agent was waiting."""
+    """The episode has ended; `end` holds reason, tick, time_ms, success, deaths."""
+
+    def __init__(self, end: dict | None):
+        super().__init__(f"episode ended: {end['reason'] if end else 'unknown'}")
+        self.end = end
 
 
 @dataclass
@@ -68,48 +82,34 @@ class Page:
         self.runs = runs
         self.run_dir: Path | None = None
         self.end: dict | None = None
-        self.deaths = 0
         self._ids = itertools.count(1)
         self._pending: dict[int, asyncio.Future] = {}
-        self._cond = asyncio.Condition()
-        self._done_tick = -1
-        self._end_event = asyncio.Event()
+        self._ended = asyncio.Event()
 
-    # ---- requests ------------------------------------------------------------------------
-    async def request(self, op: str, **kw: Any) -> dict:
-        rid = next(self._ids)
-        fut = asyncio.get_running_loop().create_future()
-        self._pending[rid] = fut
-        await self.ws.send_str(json.dumps({"id": rid, "op": op, **kw}))
-        msg = await fut
-        if not msg.get("ok"):
-            raise PlatformError(msg.get("error", "unknown error"))
-        return msg
-
+    # ---- the agent's four methods -------------------------------------------------------
     async def reset(self, task: str, seed: int, speed: float = 1, meta: dict | None = None) -> dict:
-        """Start a new episode; the world starts running at once."""
-        async with self._cond:
-            self.end = None
-            self.deaths = 0
-            self._done_tick = -1
-            self._end_event.clear()
+        """Start a new episode (aborting a running one); the world starts running at once.
+        Returns the task info (id, title, sentence, keys, time_limit_s), seed, speed, tick_hz,
+        frame size and the start tick."""
         stamp = time.strftime("%Y%m%d-%H%M%S")
         run_dir = self.runs / "agent" / f"{stamp}_{task}_seed{seed}"
         n = 2
         while run_dir.exists():
             run_dir = self.runs / "agent" / f"{stamp}_{task}_seed{seed}_{n}"
             n += 1
-        info = await self.request("reset", task=task, seed=seed, speed=speed, meta=meta or {})
+        info = await self._request("reset", task=task, seed=seed, speed=speed, meta=meta or {})
+        # the end of an episode this reset aborted arrives before this answer, so clear it now
+        self.end = None
+        self._ended.clear()
         run_dir.mkdir(parents=True)
         (run_dir / "frames").mkdir()
-        info = {k: v for k, v in info.items() if k not in ("id", "ok")}
         (run_dir / "reset.json").write_text(json.dumps({**info, "meta": meta or {}}, indent=1))
         self.run_dir = run_dir
         return info
 
     async def observe(self) -> Frame:
         """Take a frame now. The frame is also saved in the run folder."""
-        m = await self.request("observe")
+        m = await self._request("observe")
         png = base64.b64decode(m["png_b64"])
         path = None
         if self.run_dir:
@@ -117,68 +117,102 @@ class Page:
             path.write_bytes(png)
         return Frame(m["frame_id"], m["tick"], m["time_ms"], png, path)
 
-    async def act(self, actions: Any) -> dict:
-        """Replace the running action list. Returns valid, error, received_tick, applies_tick,
-        ends_tick. An invalid list is executed as no action."""
-        m = await self.request("act", actions=actions)
-        return {k: v for k, v in m.items() if k not in ("id", "ok")}
+    async def act(self, keys: Iterable[str] = (), yaw: float = 0, pitch: float = 0) -> int:
+        """Hold exactly these keys from the next tick on, until the next act (an empty list
+        releases everything), and turn the view once by yaw and pitch in degrees (negative yaw
+        turns left, positive pitch looks up). Returns the tick at which it applies.
+        Raises PlatformError for a key the task does not have."""
+        return (await self._request("act", keys=list(keys), yaw=yaw, pitch=pitch))["applies_tick"]
 
     async def log(self, event: dict) -> int:
         """Add an agent event (e.g. a model call with tokens, latency, cost) to the episode log.
         Returns the tick at which it was logged."""
-        return (await self.request("log", event=event))["tick"]
+        return (await self._request("log", event=event))["tick"]
 
-    async def status(self) -> dict:
-        return await self.request("status")
-
-    async def abort(self) -> None:
-        await self.request("abort")
-
-    async def wait_actions_done(self, after_tick: int, timeout: float | None = None) -> int:
-        """Wait until a list that started at `after_tick` or later has run out. Returns the tick.
-        Raises EpisodeEnded if the episode ends first."""
-        async def wait() -> int:
-            async with self._cond:
-                await self._cond.wait_for(lambda: self._done_tick >= after_tick or self.end is not None)
-                if self._done_tick >= after_tick:
-                    return self._done_tick
-                raise EpisodeEnded(self.end["reason"] if self.end else "ended")
-        return await asyncio.wait_for(wait(), timeout)
-
-    async def episode_end(self, timeout: float | None = None) -> dict:
+    # ---- used by run_episode ----------------------------------------------------------------
+    async def wait_end(self, timeout: float | None = None) -> dict:
         """Wait for the end of the episode; returns {reason, tick, time_ms, success, deaths}."""
-        await asyncio.wait_for(self._end_event.wait(), timeout)
+        await asyncio.wait_for(self._ended.wait(), timeout)
         assert self.end is not None
         return self.end
 
-    # ---- incoming messages -----------------------------------------------------------------
+    async def _abort(self) -> None:
+        with contextlib.suppress(EpisodeEnded, PlatformError):
+            await self._request("abort")
+
+    # ---- protocol ---------------------------------------------------------------------------
+    async def _request(self, op: str, **kw: Any) -> dict:
+        rid = next(self._ids)
+        fut = asyncio.get_running_loop().create_future()
+        self._pending[rid] = fut
+        await self.ws.send_str(json.dumps({"id": rid, "op": op, **kw}))
+        msg = await fut
+        if msg.get("ended"):
+            raise EpisodeEnded(self.end)
+        if not msg.get("ok"):
+            raise PlatformError(msg.get("error", "unknown error"))
+        return {k: v for k, v in msg.items() if k not in ("id", "ok")}
+
     async def _on_message(self, msg: dict) -> None:
         if "id" in msg and msg["id"] in self._pending:
             fut = self._pending.pop(msg["id"])
             if not fut.done():
                 fut.set_result(msg)
             return
-        ev = msg.get("event")
-        if ev == "actions_done":
-            async with self._cond:
-                self._done_tick = max(self._done_tick, msg["tick"])
-                self._cond.notify_all()
-        elif ev == "death":
-            self.deaths = msg.get("deaths", self.deaths + 1)
-        elif ev == "episode_end":
+        if msg.get("event") == "episode_end":
             if self.run_dir:
                 (self.run_dir / "log.json").write_text(json.dumps(msg["log"]))
                 (self.run_dir / "end.json").write_text(json.dumps(msg["end"], indent=1))
-            async with self._cond:
-                self.end = msg["end"]
-                self._cond.notify_all()
-            self._end_event.set()
+            self.end = msg["end"]
+            self._ended.set()
 
     def _closed(self) -> None:
         for fut in self._pending.values():
             if not fut.done():
                 fut.set_exception(ConnectionError("agent page disconnected"))
         self._pending.clear()
+
+
+Agent = Callable[[Page, dict], Awaitable[None]]
+
+
+async def run_episode(page: Page, agent: Agent, task: str, seed: int, speed: float = 1,
+                      meta: dict | None = None) -> dict:
+    """Run one episode: reset, then `await agent(page, info)` until the episode ends.
+
+    - When the episode ends (success or time limit), the agent is cancelled wherever it is,
+      also in the middle of a model call. It needs no code for the end.
+    - If the agent returns early, the episode runs on to its end with nothing held.
+    - If the agent raises, the episode is aborted (its log is still saved) and the error is
+      raised here.
+    Returns {reason, tick, time_ms, success, deaths}; the run folder is page.run_dir.
+    """
+    info = await page.reset(task, seed=seed, speed=speed, meta=meta)
+    agent_task = asyncio.create_task(agent(page, info))
+    end_task = asyncio.create_task(page.wait_end())
+    try:
+        await asyncio.wait({agent_task, end_task}, return_when=asyncio.FIRST_COMPLETED)
+        if not agent_task.done():
+            agent_task.cancel()
+        try:
+            await agent_task
+        except asyncio.CancelledError:
+            if asyncio.current_task().cancelling():  # run_episode itself is being cancelled
+                raise
+        except EpisodeEnded:
+            pass
+        except Exception:
+            if not end_task.done():
+                await page._abort()
+                await end_task
+            raise
+        if not end_task.done():                      # the agent returned early
+            with contextlib.suppress(EpisodeEnded):
+                await page.act([])
+        return await end_task
+    finally:
+        for t in (agent_task, end_task):
+            t.cancel()
 
 
 class Gateway:

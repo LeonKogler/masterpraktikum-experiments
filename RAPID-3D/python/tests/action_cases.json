@@ -1,5 +1,5 @@
 {
-  "purpose": "Shared test cases for the action-list check. Both the platform (web/src/platform/actions.ts) and the Python harness (python/rapid3d/actions.py) must give the same verdict on every case. The rules are those of the E0 checker (E0/scripts/e0_prompts.py).",
+  "purpose": "Cases for the E0-style action-list check on the agent side (python/rapid3d/actions.py). The rules are those of the E0 checker (E0/scripts/e0_prompts.py), without a limit on the list length.",
   "keys": ["w", "a", "s", "d"],
   "cases": [
     {"actions": [["w", 400]], "valid": true},
@@ -9,8 +9,9 @@
     {"actions": [["turn", 0.5, -90]], "valid": true},
     {"actions": [["wait", 1]], "valid": true},
     {"actions": [["w", 100], ["a", 100], ["s", 100], ["d", 100]], "valid": true},
-    {"actions": [["w", 100], ["a", 100], ["s", 100], ["d", 100], ["w", 100]], "valid": false, "error": "5 actions; 1 to 4 are allowed"},
-    {"actions": [], "valid": false, "error": "0 actions; 1 to 4 are allowed"},
+    {"actions": [["w", 100], ["a", 100], ["s", 100], ["d", 100], ["w", 100]], "valid": true},
+    {"actions": [["wait", 50], ["w", 50], ["wait", 50], ["w", 50], ["wait", 50], ["w", 50], ["wait", 50], ["w", 50], ["wait", 50], ["w", 50], ["wait", 50], ["w", 50]], "valid": true},
+    {"actions": [], "valid": false, "error": "empty action list; at least one action is needed"},
     {"actions": ["wait", 684], "valid": false, "error_starts": "single action without the outer list"},
     {"actions": "w", "valid": false, "error_starts": "no action list"},
     {"actions": null, "valid": false, "error_starts": "no action list"},

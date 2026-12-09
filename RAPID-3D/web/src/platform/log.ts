@@ -6,9 +6,7 @@
 //   episode_start  task, seed, mode, speed, platform version, frame size, tick rate
 //   input          keys held from this tick on, and the turn applied in this tick
 //                  (written only when the keys change or a turn happens)
-//   actions        an action list from an agent: raw list, valid, error, the tick it was
-//                  received in and the tick it takes effect
-//   actions_done   the running action list has run out
+//   act            an agent's act: keys, turn, the tick it arrived in and the tick it applies
 //   frame          a frame was sent to the agent (frame id, tick)
 //   state          ground-truth task state, every 60 ticks
 //   death          the task restarted from its seed; the clock kept running

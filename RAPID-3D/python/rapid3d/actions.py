@@ -1,19 +1,25 @@
-"""The action format, on the harness side.
+"""E0-style action lists, on the agent side.
 
-`check_actions` applies the same rules as the platform (web/src/platform/actions.ts); both are
-tested against spec/action_cases.json. `parse_answer` checks a model's raw answer text, as the
-E0 checker did (E0/scripts/e0_prompts.py), and adds the fast worker's answer of the dual agent.
+The platform itself only knows `page.act(keys, yaw, pitch)`. Agents that plan in action lists,
+as in E0, use the helpers here:
 
     [["turn", -30, 0], ["w", 400], ["w+d", 200], ["wait", 300]]
+
+- `check_actions` checks a list (the E0 checker's rules, without a length limit);
+- `parse_answer` checks a model's raw answer text and adds the fast worker's answer of the
+  dual agent;
+- `run_actions` plays a list through `page.act`, timed by the wall clock.
 """
 
 from __future__ import annotations
 
+import asyncio
 import json
 import math
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
+from typing import Any
 
-MAX_ACTIONS = 4
+TICK_HZ = 60
 
 
 def _num(v: object) -> bool:
@@ -32,8 +38,8 @@ def check_actions(raw: object, keys: Iterable[str]) -> str | None:
         return 'no action list: "actions" is missing or not a list'
     if raw and isinstance(raw[0], str):
         return f"single action without the outer list: got {_show(raw)}, expected [{_show(raw)}]"
-    if not 1 <= len(raw) <= MAX_ACTIONS:
-        return f"{len(raw)} actions; 1 to {MAX_ACTIONS} are allowed"
+    if not raw:
+        return "empty action list; at least one action is needed"
     for a in raw:
         if not (isinstance(a, list) and len(a) >= 2):
             return f'action is not a list like ["w", 400]: {_show(a)}'
@@ -99,3 +105,31 @@ def parse_answer(kind: str, text: str, keys: Iterable[str]) -> tuple[dict | None
     else:
         raise ValueError(f"unknown answer kind {kind!r}")
     return obj, None, notes
+
+
+async def run_actions(page: Any, actions: Sequence[Sequence[Any]], speed: float = 1) -> None:
+    """Play a valid action list through `page.act` (any object with that method).
+
+    - Turns at the head of the list are sent together with the key press that follows them.
+    - ["keys", ms] and ["wait", ms] last round(ms / 1000 * 60) ticks (at least one) of game
+      time; at world speed `speed` that is that many ticks / (60 * speed) seconds.
+    - After the list nothing is held.
+    The timing comes from this process's clock, so a press can start or end up to about one
+    tick (17 ms) later than planned; the platform logs the tick at which each act applied.
+    To replace a running list (e.g. when a new model answer arrives), cancel the task that runs
+    it and start the new one: the new list's first act overrides the held keys.
+    """
+    loop = asyncio.get_running_loop()
+    due = loop.time()
+    yaw = pitch = 0.0
+    for a in actions:
+        if a[0] == "turn":
+            yaw += a[1]
+            pitch += a[2]
+            continue
+        keys = [] if a[0] == "wait" else a[0].split("+")
+        await page.act(keys, yaw, pitch)
+        yaw = pitch = 0.0
+        due += max(1, round(a[1] / 1000 * TICK_HZ)) / (TICK_HZ * speed)
+        await asyncio.sleep(max(0.0, due - loop.time()))
+    await page.act([], yaw, pitch)

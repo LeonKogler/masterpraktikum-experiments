@@ -244,10 +244,7 @@ function agentView(): void {
     ws = new WebSocket(url);
     session = new AgentSession(TASKS, {
       capture: (world) => renderer.capturePng(world),
-      send: (msg) => {
-        if (msg.event === "actions_done") lastActs.textContent += `  done at tick ${String(msg.tick)}\n`;
-        ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg));
-      },
+      send: (msg) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg)),
     });
     ws.onopen = () => {
       status.textContent = `connected to ${url}, waiting for reset`;
@@ -255,7 +252,10 @@ function agentView(): void {
     };
     ws.onmessage = (e) => {
       const msg = JSON.parse(String(e.data));
-      if (msg.op === "act") lastActs.textContent = `actions at tick ${session?.episode?.tick ?? "?"}: ${JSON.stringify(msg.actions)}\n`;
+      if (msg.op === "act") {
+        const turn = msg.yaw || msg.pitch ? `, turn ${String(msg.yaw ?? 0)}° / ${String(msg.pitch ?? 0)}°` : "";
+        lastActs.textContent = `last act at tick ${session?.episode?.tick ?? "?"}: keys [${(msg.keys ?? []).join(", ")}]${turn}`;
+      }
       session?.handle(msg);
     };
     ws.onclose = () => {

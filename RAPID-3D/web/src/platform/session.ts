@@ -2,31 +2,31 @@
 // WebSocket; the gateway sends requests, the page answers and also pushes events.
 //
 // Requests (gateway -> page) carry an "id"; every answer repeats it and has "ok".
-//   {op: "reset",   task, seed, speed?, meta?}  start a new episode at once (clock running)
+//   {op: "reset",   task, seed, speed?, meta?}  start a new episode at once (clock running);
+//                                               a running episode is aborted first
 //   {op: "observe"}                             take a frame now
-//   {op: "act",     actions}                    replace the running action list
+//   {op: "act",     keys, yaw?, pitch?}         hold these keys from the next tick on (until
+//                                               the next act) and turn once by yaw, pitch
 //   {op: "log",     event}                      add an agent event (e.g. a model call) to the log
-//   {op: "status"}                              tick, whether a list is running, deaths, end
-//   {op: "abort"}                               end the episode now
+//   {op: "abort"}                               end the episode now; only the gateway's runner
+//                                               uses it, when an agent crashes
+// A request for an episode that has ended is answered {ok: false, ended: true}.
 // Pushed events (page -> gateway), without "id":
 //   {event: "hello", platform_version, tasks}
-//   {event: "actions_done", tick}               the running list has run out
-//   {event: "death", tick, deaths}
-//   {event: "episode_end", end, log}           the whole log of the episode
+//   {event: "episode_end", end, log}            the whole log of the episode
 //
 // Frames are tagged with their tick and game time; the harness turns those into ages.
-// An invalid action list is logged as invalid and executed as no action: the running list is
-// dropped, so nothing is pressed until the next valid list.
 // The page never tells the agent anything about the world state.
 
-import { checkActions } from "./actions.ts";
 import { LiveClock } from "./clock.ts";
-import { FRAME_HEIGHT, FRAME_WIDTH, MAX_ACTIONS, PLATFORM_VERSION, TICK_HZ, VERTICAL_FOV_DEG, msOfTick } from "./constants.ts";
+import { FRAME_HEIGHT, FRAME_WIDTH, PLATFORM_VERSION, TICK_HZ, VERTICAL_FOV_DEG, msOfTick } from "./constants.ts";
 import { Episode } from "./episode.ts";
-import { Executor } from "./executor.ts";
+import { HeldInput } from "./input.ts";
 import { type TaskSpec, type TaskWorld } from "./task.ts";
 
 type Msg = Record<string, unknown>;
+
+class Ended extends Error {}
 
 export interface SessionHooks {
   /** Render the world now and return a base64 PNG. */
@@ -39,10 +39,12 @@ export interface SessionHooks {
   now?: () => number;
 }
 
+const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+
 export class AgentSession {
   episode: Episode | null = null;
   private clock: LiveClock | null = null;
-  private executor: Executor | null = null;
+  private input: HeldInput | null = null;
   private frameId = 0;
 
   private readonly tasks: ReadonlyMap<string, TaskSpec>;
@@ -64,15 +66,17 @@ export class AgentSession {
       const out = this.dispatch(msg);
       this.hooks.send({ id, ok: true, ...out });
     } catch (e) {
-      this.hooks.send({ id, ok: false, error: e instanceof Error ? e.message : String(e) });
+      const error = e instanceof Error ? e.message : String(e);
+      this.hooks.send({ id, ok: false, error, ...(e instanceof Ended ? { ended: true } : {}) });
     }
   }
 
-  private running(): { ep: Episode; ex: Executor; clock: LiveClock } {
-    if (!this.episode || !this.executor || !this.clock || this.episode.end) {
-      throw new Error("no running episode; send reset first");
-    }
-    return { ep: this.episode, ex: this.executor, clock: this.clock };
+  /** The running episode, brought up to the current wall time. */
+  private running(): { ep: Episode; input: HeldInput } {
+    if (!this.episode || !this.input || !this.clock) throw new Error("no episode; send reset first");
+    this.clock.catchUp();
+    if (this.episode.end) throw new Ended(`episode ended: ${this.episode.end.reason}`);
+    return { ep: this.episode, input: this.input };
   }
 
   private dispatch(msg: Msg): Msg {
@@ -80,9 +84,7 @@ export class AgentSession {
       case "reset":
         return this.reset(msg);
       case "observe": {
-        const { ep, clock } = this.running();
-        clock.catchUp();
-        if (ep.end) throw new Error("episode ended");
+        const { ep } = this.running();
         const tick = ep.tick;
         const png = this.hooks.capture(ep.world);
         const frame_id = this.frameId++;
@@ -90,42 +92,27 @@ export class AgentSession {
         return { frame_id, tick, time_ms: msOfTick(tick), png_b64: png };
       }
       case "act": {
-        const { ep, ex, clock } = this.running();
-        clock.catchUp();
-        const check = checkActions(msg.actions, Object.keys(ep.task.keys));
-        const received = ep.tick;
-        const applies = received + 1;
-        let ends: number | null = null;
-        if (check.ok) {
-          ends = applies + ex.submit(check.actions) - 1;
-        } else {
-          ex.clear();
+        const { ep, input } = this.running();
+        const keys = msg.keys ?? [];
+        const yaw = msg.yaw ?? 0;
+        const pitch = msg.pitch ?? 0;
+        if (!Array.isArray(keys) || !keys.every((k) => typeof k === "string")) {
+          throw new Error(`keys must be a list of key names, got ${JSON.stringify(keys)}`);
         }
-        ep.log.push(received, "actions", {
-          actions: msg.actions,
-          valid: check.ok,
-          error: check.ok ? null : check.error,
-          received_tick: received,
-          applies_tick: applies,
-          ends_tick: ends,
-        });
-        return { valid: check.ok, error: check.ok ? null : check.error, received_tick: received, applies_tick: applies, ends_tick: ends };
+        const unknown = keys.filter((k) => !(k in ep.task.keys));
+        if (unknown.length) {
+          throw new Error(`unknown key ${JSON.stringify(unknown)}; this task has ${Object.keys(ep.task.keys).join(", ")}`);
+        }
+        if (!isNum(yaw) || !isNum(pitch)) throw new Error("yaw and pitch must be numbers (degrees)");
+        input.set(keys as string[], yaw, pitch);
+        const tick = ep.tick;
+        ep.log.push(tick, "act", { keys: [...new Set(keys as string[])].sort(), yaw, pitch, applies_tick: tick + 1 });
+        return { tick, applies_tick: tick + 1 };
       }
       case "log": {
         const { ep } = this.running();
         ep.log.push(ep.tick, "agent", { event: msg.event });
         return { tick: ep.tick };
-      }
-      case "status": {
-        const ep = this.episode;
-        if (!ep) return { episode: null };
-        return {
-          tick: ep.tick,
-          time_ms: ep.timeMs,
-          busy: this.executor?.busy ?? false,
-          deaths: ep.deaths,
-          end: ep.end,
-        };
       }
       case "abort": {
         this.episode?.abort();
@@ -145,25 +132,16 @@ export class AgentSession {
     if (!(speed > 0)) throw new Error("speed must be positive");
     this.stop();
 
-    const ex = new Executor();
+    const input = new HeldInput();
     const now = this.hooks.now ?? (() => performance.now());
-    const ep = new Episode(
-      { task, seed, mode: "agent", speed, meta: (msg.meta as Msg | undefined) ?? {} },
-      ex,
-      undefined,
-    );
-    ex.onListDone = (tick) => {
-      ep.log.push(tick, "actions_done");
-      this.hooks.send({ event: "actions_done", tick });
-    };
-    ep.onDeath = (tick) => this.hooks.send({ event: "death", tick, deaths: ep.deaths });
+    const ep = new Episode({ task, seed, mode: "agent", speed, meta: (msg.meta as Msg | undefined) ?? {} }, input);
     ep.onEnd = (end) => {
       this.hooks.send({ event: "episode_end", end, log: ep.log.events });
       this.hooks.onEpisode?.(null);
     };
     const clock = new LiveClock(ep, speed, now);
     this.episode = ep;
-    this.executor = ex;
+    this.input = input;
     this.clock = clock;
     this.frameId = 0;
     this.hooks.onEpisode?.(ep);
@@ -181,7 +159,6 @@ export class AgentSession {
       speed,
       tick_hz: TICK_HZ,
       frame: { width: FRAME_WIDTH, height: FRAME_HEIGHT, vertical_fov_deg: VERTICAL_FOV_DEG },
-      max_actions: MAX_ACTIONS,
       tick: ep.tick,
     };
   }
@@ -191,7 +168,7 @@ export class AgentSession {
     this.episode?.abort();
     this.clock?.stop();
     this.episode = null;
-    this.executor = null;
+    this.input = null;
     this.clock = null;
   }
 }

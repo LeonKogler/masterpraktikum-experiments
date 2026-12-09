@@ -10,9 +10,6 @@ export const FRAME_WIDTH = 768;
 export const FRAME_HEIGHT = 432;
 export const VERTICAL_FOV_DEG = 60;
 
-/** An action list holds at most this many actions. */
-export const MAX_ACTIONS = 4;
-
 /** Game time of a tick in ms, rounded as the E0 prompts show it. */
 export const msOfTick = (tick: number): number => Math.round((tick / TICK_HZ) * 1000);
 

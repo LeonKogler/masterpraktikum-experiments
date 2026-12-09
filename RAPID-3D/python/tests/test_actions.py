@@ -1,16 +1,18 @@
-"""The harness's action check must agree with the platform on spec/action_cases.json."""
+"""The agent-side action check (action_cases.json), the answer parser and run_actions."""
 
 import json
 import unittest
 from pathlib import Path
 
-from rapid3d.actions import check_actions, parse_answer
+import asyncio
 
-SPEC = json.loads((Path(__file__).resolve().parents[2] / "spec" / "action_cases.json").read_text())
+from rapid3d.actions import check_actions, parse_answer, run_actions
+
+SPEC = json.loads((Path(__file__).with_name("action_cases.json")).read_text())
 KEYS = SPEC["keys"]
 
 
-class SharedCases(unittest.TestCase):
+class ActionCases(unittest.TestCase):
     def test_cases(self):
         for c in SPEC["cases"]:
             with self.subTest(actions=c["actions"]):
@@ -46,6 +48,31 @@ class Answers(unittest.TestCase):
     def test_slow(self):
         self.assertIsNone(parse_answer("slow", '{"subgoal": "walk to the door", "memory": null}', KEYS)[1])
         self.assertEqual(parse_answer("slow", '{"subgoal": " "}', KEYS)[1], '"subgoal" is missing or empty')
+
+
+class FakePage:
+    def __init__(self):
+        self.calls = []
+
+    async def act(self, keys=(), yaw=0, pitch=0):
+        self.calls.append((list(keys), yaw, pitch, asyncio.get_running_loop().time()))
+        return 0
+
+
+class RunActions(unittest.IsolatedAsyncioTestCase):
+    async def test_order_turns_and_timing(self):
+        page = FakePage()
+        await run_actions(page, [["turn", -30, 5], ["turn", 10, 0], ["w+d", 400], ["wait", 100], ["turn", 7, 0]],
+                          speed=4)
+        self.assertEqual([c[:3] for c in page.calls], [(["w", "d"], -20, 5), ([], 0, 0), ([], 7, 0)])
+        t = [c[3] - page.calls[0][3] for c in page.calls]
+        self.assertAlmostEqual(t[1], 24 / 60 / 4, delta=0.02)    # 400 ms = 24 ticks, at speed 4
+        self.assertAlmostEqual(t[2], 30 / 60 / 4, delta=0.02)
+
+    async def test_short_presses_last_one_tick(self):
+        page = FakePage()
+        await run_actions(page, [["w", 1]], speed=1)
+        self.assertAlmostEqual(page.calls[1][3] - page.calls[0][3], 1 / 60, delta=0.01)
 
 
 if __name__ == "__main__":

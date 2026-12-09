@@ -1,5 +1,5 @@
-// A stand-in for the agent page that runs in Node: the real AgentSession, clock, executor and
-// tasks, but no WebGL, so every frame is the same 1x1 PNG. Used by the end-to-end test of the
+// A stand-in for the agent page that runs in Node: the real AgentSession, clock and tasks,
+// but no WebGL, so every frame is the same 1x1 PNG. Used by the end-to-end test of the
 // gateway (python/tests/test_gateway.py); not for real runs.
 //   node scripts/headless_page.ts ws://127.0.0.1:8780/ws
 import { AgentSession } from "../src/platform/session.ts";
