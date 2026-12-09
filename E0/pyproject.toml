@@ -1,0 +1,15 @@
+[project]
+name = "e0-model-selection"
+version = "0.1.0"
+description = "E0: pick the fast and the slow VLM by measuring latency, valid answers and cost on our own setup"
+requires-python = ">=3.11"
+dependencies = [
+    "httpx",            # OpenRouter calls
+    "huggingface-hub",  # downloading the local MLX models
+    "mlx-vlm",          # running the local models on Apple Silicon
+    "matplotlib",       # plots
+    "pillow",           # images
+]
+
+[tool.uv]
+package = false

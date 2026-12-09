@@ -1,0 +1,7 @@
+Controls. You act by sending a list of at most 4 actions. They run one after another:
+- ["<keys>", ms]: hold the keys for ms milliseconds, then release them. Keys pressed together are joined with "+", e.g. ["w+d", 300].
+- ["turn", yaw, pitch]: turn the view at once, by yaw and pitch in degrees. Negative yaw turns left, positive yaw turns right; positive pitch looks up, negative pitch looks down. The view stops at 90 degrees up or down.
+- ["wait", ms]: press nothing for ms milliseconds.
+Keys in this game:
+$keys
+Example list: [["turn", -30, 0], ["w", 400], ["wait", 200]]

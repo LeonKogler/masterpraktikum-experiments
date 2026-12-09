@@ -1,0 +1,543 @@
+% Project proposal, based on samplepaper.tex from the
+% LLNCS macro package for Springer Computer Science proceedings.
+%
+% STATUS: version of 2026-11-20, restructured to the supervisor's outline (Introduction, Background,
+% Experimental Setup, Proposed Solution, Implementation, Detailed Plan) and extended with the exact
+% experiment design. Earlier versions were removed on 2026-11-26.
+% Compile with:  tectonic main.tex   (pdflatex + bibtex should work too).
+% Red [..] marks are placeholders that still need input.
+%
+\documentclass[runningheads,a4paper]{llncs}
+%
+\usepackage[T1]{fontenc}
+\usepackage{graphicx}
+\graphicspath{{figures/}}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{url}
+\urlstyle{same}
+\AtBeginDocument{\renewcommand{\doi}[1]{\url{https://doi.org/#1}}}  % lets a DOI break across lines
+\usepackage{pgfgantt}
+\usepackage[section]{placeins}  % floats appear before the next section starts
+\setlength{\emergencystretch}{1em}
+\raggedbottom
+\setlength{\textfloatsep}{12pt plus 2pt minus 4pt}
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+%
+\begin{document}
+%
+\title{Using Fast and Slow VLMs to Solve Simulated 3D Real-Time Tasks}
+\subtitle{Project Proposal}
+%
+\titlerunning{Fast and Slow VLMs for 3D Real-Time Tasks}
+%
+\author{Leon Kogler}
+%
+\authorrunning{L. Kogler}
+%
+\institute{\textbf{Course:} Building Autonomous Agents, Masterpraktikum (IN2106 / IN40009),
+Winter Semester 2026/27\\
+\textbf{Chair:} Chair of Robotics, Artificial Intelligence and Real-time Systems,\\
+TUM School of Computation, Information and Technology, Technical University of Munich\\
+\textbf{Course Lecturer (Topic Advisor):} Habtom Kahsay Gidey\\
+\textbf{Course Supervisor/Examiner:} Prof.\ Dr.-Ing.\ habil.\ Alois Knoll\\
+\email{leon.kogler@tum.de}}
+%
+\maketitle
+%
+\begin{abstract}
+Strong vision-language models (VLMs) reason well as long as the environment waits for
+them. Under a live clock they fall behind weaker, faster models, because a correct action
+that arrives late is a wrong action. We propose a first-person 3D benchmark in the browser,
+in which the world never pauses and an agent may observe and act at any time, with tasks in
+three categories: reflex, planning, and both combined. On it we evaluate a training-free
+dual-system agent, in which a fast, small VLM acts while a slower, larger VLM sets
+its subgoals. Both models are chosen from a latency--quality Pareto front.
+Four experiments ask how a single model should interleave observing, thinking and acting,
+whether the dual agent beats both of its parts, and whether the slow model should run
+continuously or only when the fast model asks for help.
+\end{abstract}
+
+% =====================================================================================
+\section{Introduction}
+\label{sec:intro}
+
+\paragraph{Motivation.} VLMs increasingly act from pixels: they read screenshots and emit
+keyboard and mouse inputs~\cite{xie2024osworld}, now also where time matters, in video
+games~\cite{zhang2025videogamebench,ouyang2026gameworld} and simulated 3D
+worlds~\cite{xu2026rtsafe}. Under a live clock, strong models fail for a new reason. In the
+benchmark of Pan et al.\ the strongest reasoning model beats a much faster one while games
+are paused, but scores 1.51 against 13.51 points once they keep running, because it needs
+about 19\,s per response instead of 0.5\,s~\cite{pan2026realtimebench}. On
+Realtime-Bench, Claude Opus~5 solves 70\% of the tasks with a paused clock and 14\% with a
+wall clock~\cite{tang2026realtimebench}.
+In RT-Safe, letting the world run during inference multiplies collisions by
+12.3~\cite{xu2026rtsafe}.
+
+\paragraph{Problem.} The world advances in fixed ticks whether or not the agent is ready,
+so an agent that needs $\ell$ seconds per decision acts on an observation at least $\ell$
+seconds old. More reasoning improves a decision but raises $\ell$~\cite{kang2025winfast},
+so no single model is both capable and fast. Two ways around this are studied. First, a
+model can change when it perceives, thinks and acts (Fig.~\ref{fig:schedule}a--c). Second, a
+slow and a fast model can work together, following dual-process
+theory~\cite{kahneman2011thinking} (Fig.~\ref{fig:schedule}d).
+
+\paragraph{Use case.} A VLM agent controls a character in a 3D world that does not pause while the agent is thinking.
+It sees the world in first person and receives its task in one or two sentences. Some
+tasks need fast reactions, others need finding out how the world works and planning
+several steps, and the hardest need both.
+\emph{Assumptions:} (A1)~the agent's only inputs are rendered frames and the task sentence;
+it never sees the world state. (A2)~Models are used as they are; nothing is trained. (A3)~The agent
+runs on one laptop (Apple M4, 16 GB): small models may run locally, larger ones are
+called through paid APIs. (A4)~All experiments together cost at most 50\,\texteuro.
+(A5)~The tasks are built in TypeScript with three.js and run in the browser.
+\emph{Non-goals:} training or fine-tuning, other camera perspectives, several agents,
+photorealism, and a public leaderboard.
+
+\emph{Requirements:} (R1)~Tasks: at least five tasks in each of the three categories;
+reflex tasks need nothing to be discovered, planning tasks need finding out how the world works, and every
+combined task reuses the world of a planning task. (R2)~Solvability: every task can be solved
+within its time limit by a human player and by a scripted solver, but not by a random agent.
+(R3)~Live clock: the world advances at a fixed 60\,Hz and never waits for the agent.
+(R4)~Open interaction: the agent can send inputs at any tick, also while a model call is
+pending. (R5)~Seeds: the details of a task come from a seed, and the same seed with the same
+inputs gives the same episode for every agent. (R6)~Fixed interface: all agents get the same
+observations (frames tagged with their age in ms, and the task sentence) and use the same action
+format. (R7)~Log: every frame sent, every action and every model call with its tokens,
+latency and cost is logged with its tick, and all metrics are computed from the log alone.
+(R8)~Model selection: the fast and the slow model are chosen from a latency--quality Pareto
+front, with quality from a public benchmark and latency measured on our setup, by rules fixed
+beforehand.
+
+\paragraph{Research questions.}
+\begin{description}
+\item[RQ1 (benchmark and models).] \emph{Can a first-person benchmark with a live clock
+separate failures of planning from failures of speed, and how do the fast and the slow VLM
+perform across the three task categories?} We expect the fast model to manage reflex tasks and
+to fail planning tasks, the slow model the reverse, and neither to manage the combined tasks.
+A model that solves a planning task should lose success rate on the combined task in the same
+world, which shows what speed costs.
+\item[RQ2 (interaction).] \emph{How should a VLM interleave perceiving, thinking and acting:
+sequentially, asynchronously, or with staggered asynchronous inference?} We expect the
+sequential loop to be worst while staggered inference beats asynchronous inference at higher cost.
+\item[RQ3 (agent).] \emph{Does the dual-system agent beat both of its parts on the combined
+tasks, and does it keep up with the better part on reflex and planning tasks?} Each part is
+run in its best interaction mode from RQ2.
+\item[RQ4 (trigger).] \emph{When should the slow model be called: continuously, or when
+the fast model asks for help?} We expect calls on request to need fewer slow calls at a
+similar success rate.
+\end{description}
+
+\paragraph{Practical objective.} The result is a benchmark platform with seeded tasks in
+three categories, an agent harness in which models are exchangeable workers, the dual-system
+agent, and a technical report.
+
+% =====================================================================================
+\section{Background}
+\label{sec:background}
+
+\paragraph{Benchmarks under a live clock.} VideoGameBench~\cite{zhang2025videogamebench},
+RT-Safe~\cite{xu2026rtsafe}, the benchmark of Pan et al.~\cite{pan2026realtimebench} and
+OmniGameArena~\cite{lin2026omnigamearena} each include a real-time protocol, and GameWorld
+has a real-time variant~\cite{ouyang2026gameworld}. The closest is
+Realtime-Bench~\cite{tang2026realtimebench}: 30 web and 20 game tasks played from screenshots
+under a wall clock, but in 2D, with a sequential loop and without a fast and slow agent.
+Three gaps remain. Most tasks reward timing more than planning. Each benchmark fixes one
+sequential loop: GameWorld executes one action per model call, and the agent can neither
+observe nor act while it runs (Fig.~\ref{fig:schedule}a). And headline numbers come from one
+to three runs per task, mostly without confidence
+intervals~\cite{ouyang2026gameworld,zhang2025videogamebench,tang2026realtimebench,xu2026rtsafe}.
+
+\paragraph{Fast and slow systems.} AgileThinker runs a reactive and a planning language
+model in parallel on games described as text~\cite{wen2025realtime}. The Latent Bridge
+couples a slow VLM, writing about once per second from game state read as text, with a fast
+VLM that acts from pixels through a trained bridge~\cite{li2026latentbridge}. In the benchmark of Pan et al.\ a slow teacher
+instructs a fast student between attempts~\cite{pan2026realtimebench}. No study compares
+\emph{when} the slow model should be called, and none pairs a slow and a fast VLM without
+training, from pixels, on tasks that need both planning and fast reactions.
+
+\paragraph{Interaction modes.} For reinforcement-learning policies, Riemer et
+al.~\cite{riemer2024staggered} show that a sequential loop cannot keep regret low in a
+real-time environment once inference is slow. They propose \emph{staggered asynchronous
+inference}: several inference processes start at offset times, so that an action arrives at
+every step. We found no study that compares sequential, asynchronous and staggered inference
+(Fig.~\ref{fig:schedule}a--c) for the same VLM on the same tasks.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=0.88\textwidth]{schedule.pdf}
+\caption{Who may look and act when. (a)~Sequential: the agent takes a frame, thinks, and
+then executes its actions. (b)~Asynchronous: the last actions keep running while the next
+decision starts on the newest frame. (c)~Staggered asynchronous: several calls of one model
+start at offset times. (d)~Proposed: a fast model reacts while a slow model reasons.}
+\label{fig:schedule}
+\end{figure}
+
+\paragraph{Agent harnesses.} Benchmarks that prompt VLMs without training share one harness
+pattern: the newest screenshot plus a short window of recent steps, keys held for a duration,
+a memory that the model rewrites, and a structured answer. Most of their harness ablations
+pause the game while the model thinks~\cite{zhang2025videogamebench,hu2026lmgame,han2026vista}.
+We adopt the common choices and fix them for all agents (Table~\ref{tab:harness}).
+
+\paragraph{Baselines.} A random agent, a scripted solver that reads the world state, and
+first-time human players show that a task is neither trivial nor impossible (R2). The model
+baselines are the fast and the slow model alone, each in its best interaction mode.
+
+% =====================================================================================
+\section{Experimental Setup}
+\label{sec:setup}
+
+\paragraph{Tasks.} Three categories of tasks are proposed (Table~\ref{tab:tasks}). The
+combined tasks reuse the worlds of the planning tasks and make them move on, so a drop in
+success rate between the two is caused by speed and not by planning. The agent is always given only
+minimal information, its task and its controls in a sentence or two; how the world works it
+has to find out by acting. The details of a task, such as which token opens which door, come
+from a seed, so a solution cannot be memorised. Each task has a fixed time limit.
+
+\begin{table}[!htbp]
+\caption{The three task categories. All tasks are played in first person; the examples are
+candidates.}
+\label{tab:tasks}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}L{1.5cm}L{3.6cm}L{6.2cm}@{}}
+\hline
+Category & What it demands & Example tasks \\
+\hline
+Reflex & timing; nothing to discover & dodge objects that roll down a corridor; pass a gate
+that opens only briefly \\
+Planning & finding out which object does what, then several dependent steps & find out which token opens which door and reach the exit; find out which machine
+turns which items into the one requested \\
+Both & the same, in a world that moves on & the same worlds, but doors lock again and
+patrols cross the route; orders expire while machines run \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Terms.} An \emph{episode} is one attempt: one agent configuration plays one task
+with one seed, from reset until success or the time limit; after a death the agent restarts the task while
+the clock keeps running. A
+\emph{condition} is one agent configuration on one task; it holds $N$ episodes on the test
+seeds $1,\dots,N$. Every condition uses the same seeds, so two conditions can be compared
+seed by seed.
+
+\paragraph{Experiments.} Four experiments build on each other (Table~\ref{tab:experiments}).
+Each changes one factor and keeps everything else fixed: the tasks and test seeds, the
+prompt template of each role, the frame size sent to the models, the action format, the time
+limits, world speed~1, the model versions and decoding settings, and the hardware.
+
+\begin{table}[!htbp]
+\caption{The experiments. Each one changes a single factor; everything else stays as in the
+row ``fixed''. $N$ is the number of test seeds per condition.}
+\label{tab:experiments}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{1.25cm}L{2.45cm}L{2.45cm}L{2.45cm}L{2.75cm}@{}}
+\hline
+ & E0 Model selection & E1 Single models & E2 Interaction modes & E3 Dual agent \\
+\hline
+Answers & --- (prepares E1--E3) & RQ1 & RQ2 & RQ3, RQ4 \\
+Changes & candidate model & fast vs.\ slow model & sequential, asynchronous, staggered & trigger: continuous vs.\ help request \\
+Fixed & prompt, frames, action format & sequential mode & model; tasks & fast model in its best mode from E2; subgoal and memory \\
+VLMs & about 12 candidates & fast; slow & fast; slow only if budget allows & fast + slow \\
+Tasks & recorded frames & all categories & all categories & all categories \\
+Size & 50 calls per model & $N$ per task & $N$ per task and mode & $N$ per task and trigger \\
+\hline
+\end{tabular}
+\end{table}
+
+\emph{E0, model selection.} E0 builds the Pareto front of R8. The quality axis is taken
+from one public benchmark for all candidates (Sect.~\ref{sec:models}); we do not evaluate
+quality ourselves. The latency axis is measured on our setup, because published latencies
+come from text prompts on other hardware: for every candidate, the decision latency from
+sending a frame to receiving a valid action, over 50 calls on recorded frames with the real
+prompt, on the laptop with the simulation running (median and 90th percentile; API models
+include network time). Cost is the measured tokens times the list price. The fast and the
+slow model are then picked by rules fixed before measuring. The \emph{fast} model is the one
+with the highest quality whose 90th-percentile latency stays below 1\,s and that returns a
+valid action in at least 95\% of the calls. The
+\emph{slow} model is the one with the highest quality whose 90th-percentile latency stays below
+10\,s and whose cost stays below 0.002\,\texteuro{} per call; we aim to keep every model call
+below this cost. The target follows from A4. Assuming time limits of about 90\,s, so that an
+episode has about nine slow calls, E1 needs about 3{,}400 slow calls and E3, on all tasks with
+both triggers, about 5{,}300, which costs at most about 17\,\texteuro; E0 and the pilots get
+about 5\,\texteuro, and the rest is a reserve. The actual time limits are set per task in the
+pilots, and the estimate is updated with them.
+
+\emph{E1, single models.} The fast and the slow model each play all tasks alone, in the
+sequential mode, with the same prompts and seeds. This answers RQ1: the success rate of
+each model per category, and the drop from a planning task to the combined task in the same
+world.
+
+\emph{E2, interaction modes.} The fast model plays all tasks in the three modes of
+Fig.~\ref{fig:schedule}a--c. For staggering, the number of calls in flight is set from the
+latencies of E0. The slow model is added only if the budget allows, because each call in
+flight is paid separately.
+
+\emph{E3, dual agent.} The fast model, in its best mode from E2, is combined with the slow
+model through a subgoal (Sect.~\ref{sec:interfaces}). The slow model is called either
+continuously or when the fast model asks for help (Sect.~\ref{sec:algorithms}). It plays all
+tasks of all three categories. On the same seeds, this answers RQ4 directly and RQ3 by
+comparison with E1 and E2.
+
+\emph{Extensions, if time remains,} reuse E3 on the combined tasks: the fast worker also reads the
+slow worker's memory.
+
+\paragraph{Metrics.} Table~\ref{tab:metrics} lists the metrics; all are computed by the
+evaluator from the log, and times are in seconds of world time. The headline metric is the
+success rate, which agent benchmarks use most~\cite{xie2024osworld,ouyang2026gameworld,tang2026realtimebench,xu2026rtsafe}.
+
+\begin{table}[!htbp]
+\caption{Metrics, computed per episode and aggregated per condition.}
+\label{tab:metrics}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.12}
+\begin{tabular}{@{}L{2.55cm}L{4.7cm}L{4.55cm}@{}}
+\hline
+Metric & Definition & Why \\
+\hline
+Success rate & share of episodes that reach the goal in time, with a 95\% Wilson
+interval & the headline metric of agent benchmarks; the Wilson interval stays valid for small
+$N$~\cite{brown2001interval} \\
+Decision latency & from sending a frame to a valid action; median, 90th percentile & the
+speed the agent actually has \\
+Deaths & deaths per episode & how cleanly the agent plays; RT-Safe counts
+collisions~\cite{xu2026rtsafe} \\
+Cost & tokens and cost per episode, number of slow calls, cost per success & compare
+agents at equal cost, on an accuracy--cost Pareto front~\cite{kapoor2024agents} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Episodes and statistics.} Each condition is played on $N = 25$ test seeds, once
+per seed. With 25 episodes a success rate of 50\% has a 95\% Wilson interval of about
+$\pm$18 percentage points, and a rate of 10\% one from about 3\% to 28\%, so conditions are
+compared seed by seed rather than through overlapping intervals~\cite{miller2024errorbars}.
+Two agents are compared with an exact McNemar test~\cite{mcnemar1947}, which uses only the
+seeds on which one agent succeeds and the other fails, pooled over the tasks of a
+category. Prompts are
+developed and pilots run on separate development seeds only, so that the test seeds are never
+tuned on~\cite{kapoor2024agents}. After the pilots and before the main runs, the hypotheses
+and $N$ are fixed in writing, and model versions are pinned. Conditions of one experiment are
+run interleaved over the same days, so that changes in API latency hit all of them alike.
+
+% =====================================================================================
+\section{Proposed Solution}
+\label{sec:solution}
+
+\paragraph{Architecture.} An agent is a set of concurrent workers (R4) that all write to one
+shared log (Fig.~\ref{fig:architecture}). The \emph{fast worker}, a small VLM, turns its
+three most recent frames and the current subgoal into a short list of actions and a help flag. The
+\emph{executor}, plain code, turns the action list into key events and turns at exact ticks. The \emph{slow
+worker}, a larger VLM called through an API, reads the fast worker's frames since its last call (Table~\ref{tab:harness}), the subgoal and its own memory and writes a new subgoal and memory. The
+\emph{trigger}, also code, decides when the slow worker is called. A single-model agent runs
+one model worker and the executor, and that worker keeps its own memory.
+
+\begin{figure}[!htbp]
+\centering
+\includegraphics[width=\textwidth]{architecture.pdf}
+\caption{Proposed architecture. Coloured frames are VLM workers, dashed frames are code
+workers. The log stamps frames and inputs in ticks; prompts show frame ages in ms. Inputs are applied at the next tick.}
+\label{fig:architecture}
+\end{figure}
+
+\paragraph{Agent harness.} Table~\ref{tab:harness} lists the harness. Each choice follows
+existing benchmarks and is the same for every agent and experiment (R6).
+
+\begin{table}[!htbp]
+\caption{The agent harness and the benchmarks each choice follows.}
+\label{tab:harness}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}L{1.75cm}L{4.15cm}L{5.8cm}@{}}
+\hline
+Element & Our choice & Grounding \\
+\hline
+Observation & fast worker: the newest frame plus the frames and actions of its last two
+calls; slow worker: all frames of the fast worker since its last call, thinned evenly to at most
+ten, always with the newest frame; each frame with
+its age in ms; $768\times432$ pixels & GameWorld's harness keeps the last two
+steps~\cite{ouyang2026gameworld}, OmniGameArena two to three~\cite{lin2026omnigamearena};
+Realtime-Bench sends $768\times432$~\cite{tang2026realtimebench}; each further image adds
+latency \\
+Actions & a list of up to four actions, run in order; each is either a key press (keys held
+for a duration in ms) or a camera turn in degrees & keys with a
+duration~\cite{zhang2025videogamebench,tang2026realtimebench,chen2026gtagym}, sequences of key
+states~\cite{tan2025lumine,lin2026omnigamearena}; camera turns in degrees as in
+VPT~\cite{baker2022vpt} \\
+Memory & a plain-text memory, rewritten as a whole or kept; in the dual agent the slow worker also writes a subgoal for the fast worker & scratchpads the model
+rewrites~\cite{zhang2025videogamebench,han2026vista}; memory and reflection help, most for
+weaker models~\cite{hu2026lmgame,han2026vista} \\
+Output & one JSON object, no reasoning text; reasoning setting pinned per model & JSON only
+in~\cite{tang2026realtimebench,chen2026gtagym}; RT-Safe caps reasoning at 30 words because it
+costs time~\cite{xu2026rtsafe} \\
+Prompt & role, controls, task sentence, output format; one template for all models & the
+prompt template of GameWorld~\cite{ouyang2026gameworld} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Interfaces.}
+\label{sec:interfaces}
+The platform sends frames tagged with their tick, which the prompt shows as age in ms relative to the newest frame, and applies key events at the start of the
+next tick. An action list looks like
+\begin{center}\small
+\verb|[["turn", -30, 0], ["w", 400], ["w+space", 200], ["wait", 300]]|
+\end{center}
+Actions run one after another in list order. A key press \verb|[keys, ms]| holds its keys for
+\verb|ms| and then releases them, and \verb|wait| presses nothing. A turn
+\verb|["turn", yaw, pitch]| is applied instantly; negative yaw turns left, and pitch stops at
+$\pm90^\circ$. A newer list replaces the rest of a running one, so no key
+stays held while a model thinks. A malformed answer is counted and executed as no action.
+
+A single model answers \verb|{"actions": [...], "memory": null}|, where \verb|null| keeps the
+memory, as in VideoGameBench~\cite{zhang2025videogamebench}. In the dual agent the slow worker
+answers \verb|{"subgoal": "open the door", "memory": "..."}| and the fast worker
+\verb|{"actions": [...], "help": false}|. Every model call is logged with its inputs,
+full answer, tokens, cost, and the ticks at which it started, ended and took effect (R7).
+
+\paragraph{Algorithms.}
+\label{sec:algorithms}
+In the \emph{sequential} mode a worker takes the newest frame, thinks, and then executes its
+action list before it looks again. In the \emph{asynchronous} mode the next call starts on the newest
+frame as soon as the previous one returns, while the action list keeps running. In the
+\emph{staggered} mode $k$ calls are in flight, started at offsets of $\ell/k$, and each answer
+replaces the running action list~\cite{riemer2024staggered}. In the dual agent the slow worker is
+called once at the start of an episode and then by one of two triggers, with at most one slow
+call in flight. In the \emph{continuous} mode the next call starts as soon as the previous one returns. On \emph{help request} it is called when the fast worker sets
+its help flag, which its prompt asks for when it is unsure what to do or when the subgoal cannot be
+reached. Both triggers use only what the agent
+sees. While a requested call is pending, the fast worker keeps acting on the old subgoal.
+
+\paragraph{Models.}
+\label{sec:models}
+The quality axis of E0 is the MMMU-Pro score of Artificial
+Analysis\footnote{\url{https://artificialanalysis.ai/evaluations/mmmu-pro}, checked on
+20~November 2026.}, the only source we found that scores small open and API models with
+one protocol; it measures general multimodal reasoning, not play. The candidates are small
+open models run locally through MLX in 4-bit (Qwen3.5 2B, 4B and 9B; Gemma~4 E4B and 12B;
+LFM3-VL 2B) and low-cost API models (Gemini 3.5 Flash-Lite, Claude Haiku 5.5, GPT-6 Luna),
+which can also replace a local fast model. Frontier models are left out: at about
+0.04\,\texteuro{} per call, Claude Opus 5.5 or Gemini~4 Carbon would cost about seven times
+the budget. Reasoning is off or lowest for fast candidates and at one fixed level for slow
+ones. The list is updated once at
+the start of E0.
+
+% =====================================================================================
+\section{Implementation}
+\label{sec:implementation}
+
+\paragraph{Components.} All components are built by the author. The 3D world and the tasks
+use TypeScript, three.js and deterministic Rapier physics. The gateway, evaluator and replay are in Python. The agent runtime (workers, executor, memory,
+trigger) uses
+Python asyncio, with MLX for local models and OpenRouter for API models behind one
+interface that returns text, tokens and timings. The analysis reads only the logs.
+
+\paragraph{Reproducibility and demo.} Model versions, decoding settings, prompts and seeds are
+versioned configuration files, every log records its commit, every episode can be replayed,
+and every number is recomputed from the logs by one script. A live view shows the game, the
+running action list, the subgoal, the memory and the clock.
+
+% =====================================================================================
+\section{Detailed Plan}
+\label{sec:plan}
+
+The project runs until 7~March 2027 and ends with a 30-page technical report
+(Fig.~\ref{fig:gantt}). The platform interface is frozen before the tasks are built on it,
+and the benchmark and the hypotheses are frozen before the main runs.
+
+\begin{figure}[!ht]
+\centering
+\begin{ganttchart}[
+  hgrid, vgrid,
+  x unit=0.44cm,
+  bar/.append style={fill=black!25},
+  milestone/.append style={fill=black},
+  y unit title=0.35cm,
+  y unit chart=0.35cm,
+  title height=1,
+  bar height=0.6,
+  title label font=\scriptsize,
+  bar label font=\scriptsize,
+  milestone label font=\scriptsize\itshape
+]{1}{17}
+\gantttitle{Nov}{3}
+\gantttitle{Dec}{4}
+\gantttitle{Jan}{5}
+\gantttitle{Feb}{4}
+\gantttitle[title label font=\tiny]{Mar}{1} \\
+\gantttitlelist{1,...,17}{1} \\
+\ganttbar{Platform interface (R3--R7)}{1}{5} \\
+\ganttbar{Action format, executor}{3}{5} \\
+\ganttbar{E0 model selection}{3}{5} \\
+\ganttmilestone{Interface frozen, models chosen}{5} \\
+\ganttbar{Tasks, three categories}{5}{10} \\
+\ganttbar{Agent harness, pilots}{6}{10} \\
+\ganttbar{Subgoals and triggers}{8}{11} \\
+\ganttmilestone{Benchmark and hypotheses frozen}{10} \\
+\ganttbar{E1 single models, humans}{11}{12} \\
+\ganttbar{E2 interaction modes}{11}{13} \\
+\ganttbar{E3 dual agent}{13}{14} \\
+\ganttbar{Extensions, if time}{15}{15} \\
+\ganttmilestone{Experiments done}{15} \\
+\ganttbar{Analysis}{12}{16} \\
+\ganttbar{Technical report}{12}{17} \\
+\ganttmilestone{Submission}{17}
+\end{ganttchart}
+\caption{Schedule by week, from 13~November 2026 to 7~March 2027.}
+\label{fig:gantt}
+\end{figure}
+
+\paragraph{Risk log.} Table~\ref{tab:risks} lists the main risks. If time runs short, the
+order of cuts is: the extensions, the slow model in E2, and then the number of tasks per
+category.
+
+\begin{table}[!htbp]
+\caption{Risk log.}
+\label{tab:risks}
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3pt}
+\renewcommand{\arraystretch}{1.1}
+\begin{tabular}{@{}L{4.3cm}L{1.6cm}L{5.8cm}@{}}
+\hline
+Risk & Likelihood, impact & Mitigation \\
+\hline
+Tasks too hard or too easy for current models & medium, high & pilots on development seeds
+before the benchmark is frozen \\
+Local fast model too slow next to the renderer & medium, high & measured in E0 with the
+simulation running; fall back to a cheap API model \\
+API cost exceeds the budget & medium, medium & cost estimate from E0, cap per experiment,
+lower $N$ to 20 \\
+Low-cost slow model barely better than the fast model & medium, high & quality gap checked
+in E0; within the cost cap, the slow model's reasoning level is raised \\
+API latency varies, rate limits, outages & high, medium & latency logged per call; conditions
+interleaved; failed episodes repeated on the same seed \\
+Model versions change or are retired & low, high & pinned versions; each experiment run
+within a few days \\
+Calls in flight share one GPU & high, low & reported as a property of the setup; the fast
+model can also be run through an API \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{credits}
+\subsubsection{Use of AI Tools.} We used Claude Opus 5.5 to rephrase the text and to
+generate the figures and diagrams.
+\end{credits}
+%
+% ---- Bibliography ----
+%
+\bibliographystyle{splncs04}
+\bibliography{references}
+%
+\end{document}

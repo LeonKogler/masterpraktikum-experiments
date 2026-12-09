@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E0 test room</title>
+<style>
+  html, body { margin: 0; background: #1a1a19; color: #e8e7e3; font: 13px/1.4 system-ui, sans-serif; }
+  #wrap { padding: 12px; }
+  canvas { display: block; border: 1px solid #444; }
+  #status { margin-top: 8px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="view"></div>
+  <div id="status">loading…</div>
+</div>
+<script type="module">
+// E0 test room: renders the task in tasks/test_room/task.json, plays the scripted sequential
+// run in demo_move.json tick by tick (60 Hz) and captures one 768x432 frame per look.
+// With ?load=1 it only renders continuously (GPU load for E0's local runs).
+// With ?save=1 it POSTs each frame and frames.json to the capture server
+// (E0/scripts/capture_server.py), which writes them to frames/test_room/.
+// This is a stand-in scene for E0 latency tests, not the benchmark platform and not an
+// agent harness: the action lists are scripted, no model is called.
+import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+
+const status = document.getElementById("status");
+const log = (s) => { status.textContent += "\n" + s; };
+const save = new URLSearchParams(location.search).get("save") === "1";
+
+const task = await (await fetch("../tasks/test_room/task.json")).json();
+const move = await (await fetch("../tasks/test_room/demo_move.json")).json();
+status.textContent = `task: ${task.id} — "${task.task_sentence}"`;
+
+// ---- scene -------------------------------------------------------------------------
+const W = task.frame.width_px, H = task.frame.height_px;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setPixelRatio(1);
+renderer.setSize(W, H);
+document.getElementById("view").appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color("#ffffff");
+const room = task.room;
+const mat = (c) => new THREE.MeshLambertMaterial({ color: c, side: THREE.BackSide });
+// box faces: +x, -x, +y (ceiling), -y (floor), +z, -z
+const box = new THREE.Mesh(
+  new THREE.BoxGeometry(room.size_x_m, room.height_m, room.size_z_m),
+  [mat(room.wall_color), mat(room.wall_color), mat(room.ceiling_color),
+   mat(room.floor_color), mat(room.wall_color), mat(room.wall_color)]);
+box.position.y = room.height_m / 2;
+scene.add(box);
+const edges = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(room.size_x_m, room.height_m, room.size_z_m)),
+  new THREE.LineBasicMaterial({ color: room.edge_color }));
+edges.position.y = room.height_m / 2;
+scene.add(edges);
+
+const g = task.goal;
+const field = new THREE.Mesh(new THREE.PlaneGeometry(g.size_m, g.size_m),
+                             new THREE.MeshLambertMaterial({ color: g.color }));
+field.rotation.x = -Math.PI / 2;
+field.position.set(g.center_x_m, 0.005, g.center_z_m);
+scene.add(field);
+
+// bright, even light so the room reads as white; the faces still differ a little in
+// brightness, so walls, floor and ceiling stay distinguishable
+scene.add(new THREE.HemisphereLight(0xffffff, 0xe8e8e8, 2.4));
+const sun = new THREE.DirectionalLight(0xffffff, 0.9);
+sun.position.set(3, 5, 2);
+scene.add(sun);
+
+const camera = new THREE.PerspectiveCamera(task.frame.vertical_fov_deg, W / H, 0.05, 100);
+camera.rotation.order = "YXZ";
+
+// ---- player and executor (same rules as the proposal's interface) -------------------
+const deg = Math.PI / 180;
+const p = { x: task.start.x_m, z: task.start.z_m, yaw: task.start.yaw_deg, pitch: task.start.pitch_deg };
+const speed = task.player.walk_speed_m_s, r = task.player.radius_m;
+const hz = task.tick_hz, dt = 1 / hz;
+let queue = [];          // running action list: {kind, keys, ticks} or turns
+
+function parse(actions) {
+  return actions.map((a) => a[0] === "turn"
+    ? { kind: "turn", yaw: a[1], pitch: a[2] }
+    : a[0] === "wait"
+      ? { kind: "hold", keys: [], ticks: Math.round(a[1] / 1000 * hz) }
+      : { kind: "hold", keys: a[0].split("+"), ticks: Math.round(a[1] / 1000 * hz) });
+}
+
+function step() {
+  while (queue.length && queue[0].kind === "turn") {           // turns are instant
+    const t = queue.shift();
+    p.yaw += t.yaw;
+    p.pitch = Math.max(-90, Math.min(90, p.pitch + t.pitch));
+  }
+  if (!queue.length) return;
+  const head = queue[0];
+  const f = [Math.sin(p.yaw * deg), -Math.cos(p.yaw * deg)];   // forward (x, z)
+  const rt = [Math.cos(p.yaw * deg), Math.sin(p.yaw * deg)];   // right (x, z)
+  let vx = 0, vz = 0;
+  for (const k of head.keys) {
+    if (k === "w") { vx += f[0]; vz += f[1]; }
+    if (k === "s") { vx -= f[0]; vz -= f[1]; }
+    if (k === "d") { vx += rt[0]; vz += rt[1]; }
+    if (k === "a") { vx -= rt[0]; vz -= rt[1]; }
+  }
+  const n = Math.hypot(vx, vz);
+  if (n > 0) {
+    p.x += vx / n * speed * dt;
+    p.z += vz / n * speed * dt;
+    p.x = Math.max(-room.size_x_m / 2 + r, Math.min(room.size_x_m / 2 - r, p.x));
+    p.z = Math.max(-room.size_z_m / 2 + r, Math.min(room.size_z_m / 2 - r, p.z));
+  }
+  if (--head.ticks <= 0) queue.shift();
+}
+
+function goalState() {
+  const h = g.size_m / 2;
+  const dx = Math.max(Math.abs(p.x - g.center_x_m) - h, 0);
+  const dz = Math.max(Math.abs(p.z - g.center_z_m) - h, 0);
+  return { in_goal: dx === 0 && dz === 0, dist_to_goal_m: +Math.hypot(dx, dz).toFixed(3) };
+}
+
+function render() {
+  camera.position.set(p.x, task.frame.eye_height_m, p.z);
+  camera.rotation.y = -p.yaw * deg;
+  camera.rotation.x = p.pitch * deg;
+  renderer.render(scene, camera);
+}
+
+async function post(name, body) {
+  const res = await fetch(`/save/${name}`, { method: "POST", body });
+  if (!res.ok) throw new Error(`save ${name}: ${res.status}`);
+}
+
+// ---- render load (?load=1): draw the scene continuously while local models run -------
+// For E0's local runs the GPU should be busy with the 3D scene, as it will be during the
+// real experiments. This mode keeps rendering at 60 Hz (the tick rate) and records nothing.
+if (new URLSearchParams(location.search).get("load") === "1") {
+  let frames = 0, t0 = performance.now(), last = 0;
+  const loop = (now) => {
+    requestAnimationFrame(loop);
+    if (now - last < 1000 / hz - 1) return;   // 60 Hz like the simulation, not the display rate
+    last = now;
+    p.yaw += 0.5;
+    render();
+    frames++;
+    const t = performance.now();
+    if (t - t0 > 1000) {
+      status.textContent = `rendering load: ${(frames * 1000 / (t - t0)).toFixed(0)} fps, ${W}x${H}. Keep this tab visible.`;
+      frames = 0; t0 = t;
+    }
+  };
+  requestAnimationFrame(loop);
+  await new Promise(() => {});   // never continue to the recording below
+}
+
+// ---- play the scripted sequential run, one frame per look ------------------------------
+// Each turn: look (capture a frame), think for think_ms while pressing nothing (the world
+// keeps running), then run the action list to its end, then look again.
+const ticksOf = (ms) => Math.round(ms / 1000 * hz);
+const msOf = (ticks) => Math.round(ticks / hz * 1000);
+const frames = [];
+let tick = 0;
+for (let k = 0; k <= move.turns.length; k++) {
+  const turn = move.turns[k] ?? null;
+  render();
+  const i = frames.length;
+  const file = `frame_${String(i).padStart(2, "0")}.png`;
+  const frame = { index: i, file, tick, time_ms: msOf(tick),
+                  x_m: +p.x.toFixed(3), z_m: +p.z.toFixed(3), yaw_deg: p.yaw, pitch_deg: p.pitch,
+                  ...goalState(), think_ms_after: null, actions_after: null, actions_ms_after: null };
+  frames.push(frame);
+  if (save) {
+    const blob = await new Promise((res) => renderer.domElement.toBlob(res, "image/png"));
+    await post(file, blob);
+  }
+  log(`frame ${i}: tick ${tick}, pos (${p.x.toFixed(2)}, ${p.z.toFixed(2)}), yaw ${p.yaw}`);
+  if (!turn) break;
+  const lookTick = tick;
+  const thinkTicks = ticksOf(turn.think_ms);          // thinking: nothing pressed
+  for (let t = 0; t < thinkTicks; t++) { step(); tick++; }
+  const answerTick = tick;
+  queue = parse(turn.actions);                        // answer takes effect at the next tick
+  while (queue.length) { step(); tick++; }
+  // durations as the harness would report them: differences of the same rounded times,
+  // so thinking + actions add up exactly to the gap between two images
+  frame.think_ms_after = msOf(answerTick) - msOf(lookTick);
+  frame.actions_after = turn.actions;
+  frame.actions_ms_after = msOf(tick) - msOf(answerTick);
+}
+const newest = frames[frames.length - 1].time_ms;
+for (const f of frames) f.age_ms = newest - f.time_ms;   // as the prompts show them
+const meta = { task: task.id, mode: move.mode, renderer: `three.js r${THREE.REVISION}, WebGL, ${W}x${H}`,
+               tick_hz: hz, turns: move.turns, frames };
+if (save) await post("frames.json", new Blob([JSON.stringify(meta, null, 2)], { type: "application/json" }));
+log(save ? `saved ${frames.length} frames + frames.json` : "preview only (add ?save=1 to save)");
+document.title = "E0 test room: done";
+</script>
+</body>
+</html>

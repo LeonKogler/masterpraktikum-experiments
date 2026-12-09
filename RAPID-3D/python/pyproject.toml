@@ -1,0 +1,11 @@
+[project]
+name = "rapid3d"
+version = "0.1.0"
+description = "RAPID-3D gateway: connects agent harnesses to the browser platform, stores logs, frames and human-baseline results"
+requires-python = ">=3.11"
+dependencies = [
+    "aiohttp",   # one server for the web app, the page's WebSocket and the results endpoint
+]
+
+[tool.uv]
+package = false

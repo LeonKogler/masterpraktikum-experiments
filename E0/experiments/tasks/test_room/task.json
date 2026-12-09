@@ -1,0 +1,48 @@
+{
+  "id": "test_room",
+  "purpose": "E0 latency test only. Not one of the benchmark tasks: a plain scene that produces frames of the real size and look, so model latency can be measured before the real tasks exist.",
+  "task_sentence": "Walk onto the green field on the floor.",
+  "keys": {
+    "w": "move forward",
+    "s": "move backward",
+    "a": "move left",
+    "d": "move right"
+  },
+  "time_limit_s": 30,
+  "success": "The player's position (x, z) is inside the green square. Not evaluated yet: no evaluator exists.",
+  "seed": null,
+  "tick_hz": 60,
+  "frame": {
+    "width_px": 768,
+    "height_px": 432,
+    "vertical_fov_deg": 60,
+    "eye_height_m": 1.6
+  },
+  "room": {
+    "size_x_m": 8.0,
+    "size_z_m": 8.0,
+    "height_m": 3.0,
+    "wall_color": "#ffffff",
+    "ceiling_color": "#ffffff",
+    "floor_color": "#f0f0f0",
+    "edge_color": "#c9c9c9"
+  },
+  "goal": {
+    "shape": "square on the floor",
+    "center_x_m": 2.0,
+    "center_z_m": -2.0,
+    "size_m": 1.6,
+    "color": "#2f9e44"
+  },
+  "start": {
+    "x_m": -2.5,
+    "z_m": 2.5,
+    "yaw_deg": -30.0,
+    "pitch_deg": 0.0
+  },
+  "player": {
+    "walk_speed_m_s": 2.0,
+    "radius_m": 0.3
+  },
+  "coordinates": "Room centre at x = z = 0, floor at y = 0, y up. Yaw 0 looks along -z; positive yaw turns right, negative left. Positive pitch looks up, pitch stops at +-90 degrees."
+}

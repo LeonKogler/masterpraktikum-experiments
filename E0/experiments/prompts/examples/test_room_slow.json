@@ -1,0 +1,126 @@
+{
+  "kind": "slow",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You are the planner for a 3D game played in first person. A faster player model controls the character: it presses the keys and follows the subgoal you give it. You see the game only through the images you are given. The game keeps running while you think.\n\nTask: Walk onto the green field on the floor.\n\nThe player model has these controls:\nControls. You act by sending a list of at most 4 actions. They run one after another:\n- [\"<keys>\", ms]: hold the keys for ms milliseconds, then release them. Keys pressed together are joined with \"+\", e.g. [\"w+d\", 300].\n- [\"turn\", yaw, pitch]: turn the view at once, by yaw and pitch in degrees. Negative yaw turns left, positive yaw turns right; positive pitch looks up, negative pitch looks down. The view stops at 90 degrees up or down.\n- [\"wait\", ms]: press nothing for ms milliseconds.\nKeys in this game:\n- w: move forward\n- s: move backward\n- a: move left\n- d: move right\nExample list: [[\"turn\", -30, 0], [\"w\", 400], [\"wait\", 200]]\n\nEach time you are called you get the images the player has seen since your last call, at most 10, oldest first. Every image is labelled with its age in milliseconds; 0 is the newest. You also get the current subgoal and your memory: a short note you wrote yourself, empty at the start.\n\nAnswer with one JSON object and nothing else:\n{\"subgoal\": \"...\", \"memory\": null}\n\"subgoal\" is one short instruction for the next few seconds, e.g. \"turn left and walk to the door\". \"memory\" is null to keep your note, or a new text that replaces it; keep in it what you have learned about the game.\n"
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Images since your last call (10, oldest first):"
+        },
+        {
+          "type": "text",
+          "text": "Image 1 of 10, 8200 ms old."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_00.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 2 of 10, 7333 ms old."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_01.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 3 of 10, 6567 ms old."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_02.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 4 of 10, 5583 ms old."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_03.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 5 of 10, 4667 ms old."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_04.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 6 of 10, 3750 ms old."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_05.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 7 of 10, 2650 ms old."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_06.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 8 of 10, 1750 ms old."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_07.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 9 of 10, 900 ms old."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_08.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 10 of 10, 0 ms old (newest)."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_09.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Current subgoal: (none yet)\nYour memory: (empty)"
+        },
+        {
+          "type": "text",
+          "text": "Answer now with the JSON object."
+        }
+      ]
+    }
+  ]
+}

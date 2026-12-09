@@ -1,0 +1,52 @@
+{
+  "started_at": "2026-12-02T16:41:47.571994+00:00",
+  "args": {
+    "backend": "mlx",
+    "only": [
+      "MiniCPM-V 4.6 1.3B",
+      "LFM3-VL-2B",
+      "Gemma 4 E4B"
+    ],
+    "calls": 3,
+    "warmup": 1,
+    "render_load": false,
+    "max_cost_usd": 3.0,
+    "dry_run": false
+  },
+  "machine": {
+    "chip": "Apple M4",
+    "memory_gb": 16,
+    "macos": "26.5.1",
+    "python": "3.13.7"
+  },
+  "packages": {
+    "mlx-vlm": "0.8.2",
+    "mlx": "0.32.5",
+    "httpx": "0.29.0",
+    "transformers": "5.25.0"
+  },
+  "inputs": {
+    "frames.json": "c0b702484559e330",
+    "controls.txt": "72d904250132e075",
+    "system_single.txt": "8096e534c470f11c",
+    "system_slow.txt": "22dfae87b8b1f7e9"
+  },
+  "settings": [
+    {
+      "candidate": "MiniCPM-V 4.6 1.3B",
+      "kind": "single",
+      "images": 3
+    },
+    {
+      "candidate": "LFM3-VL-2B",
+      "kind": "single",
+      "images": 3
+    },
+    {
+      "candidate": "Gemma 4 E4B",
+      "kind": "single",
+      "images": 3
+    }
+  ],
+  "config.toml": "# E0 measurement setup: which models are measured and how.\n# The candidates come from the pre-selection plots (plots/, data/api_candidates.csv,\n# data/local_candidates.csv). Change this file, not the code.\n\n[run]\ncalls_per_model = 50   # proposal: 50 calls per model and setting\nwarmup_calls = 2       # made before the measured calls and not counted (connection, model load)\ntemperature = 0.0\ntimeout_s = 120        # a call that takes longer counts as failed\neur_usd = 1.15         # exchange rate for the cost rule (assumption)\n\n[rules]                # the proposal's rules, fixed before measuring\nfast_p90_s = 1.0       # fast model: highest MMMU-Pro with p90 latency < 1 s ...\nfast_min_valid = 0.95  # ... and at least 95 % valid answers\nslow_p90_s = 10.0      # slow model: highest MMMU-Pro with p90 latency < 10 s ...\nslow_max_cost_eur = 0.002  # ... and a mean cost per call < 0.002 EUR\n\n# How each role is called:\n#   fast candidates: single-model prompt (prompts/system_single.txt), 3 images, as in E1;\n#                    reasoning off.\n#   slow candidates: slow-worker prompt (prompts/system_slow.txt) at 3 and at 10 images,\n#                    to see what the extra images cost; the rule is checked at 10 images.\n[roles.fast]\nprompt = \"single\"\nimages = [3]\nmax_tokens = 400\n\n[roles.slow]\nprompt = \"slow\"\nimages = [3, 10]\nrule_images = 10\nmax_tokens = 4000      # includes the thinking tokens of reasoning models\n\n# ---------------------------------------------------------------------------------------\n# Local models: run with MLX (mlx-vlm) on the laptop, 4-bit weights from Hugging Face,\n# pinned to a commit. Download them with: uv run python scripts/download_models.py\n# reasoning = \"off\" passes enable_thinking=False to the chat template where supported.\n\n[[candidate]]\nname = \"Qwen3.5 0.8B\"\nrole = \"fast\"\nbackend = \"mlx\"\nmodel = \"mlx-community/Qwen3.5-0.8B-4bit\"\nrevision = \"da28692b5f139cb0ec58a356b437486b7dac7462\"\nreasoning = \"off\"\nmmmu_pro = 25.7\n\n[[candidate]]\nname = \"MiniCPM-V 4.6 1.3B\"\nrole = \"fast\"\nbackend = \"mlx\"\nmodel = \"mlx-community/MiniCPM-V-4.6-4bit\"\nrevision = \"86cd463d33a946e4481b77e3c10fc63121b60a19\"\nreasoning = \"off\"\nmmmu_pro = 37.9\n\n[[candidate]]\nname = \"LFM3-VL-2B\"\nrole = \"fast\"\nbackend = \"mlx\"\nmodel = \"LiquidAI/LFM3-VL-2B-MLX-4bit\"\nrevision = \"d0d7edaf1b462161720898e46687c6fdaae6caee\"\nreasoning = \"off\"      # AA lists it as a reasoning model; its 47.5 may be optimistic without thinking\nmmmu_pro = 47.5\n\n[[candidate]]\nname = \"Gemma 4 E4B\"\nrole = \"fast\"\nbackend = \"mlx\"\nmodel = \"mlx-community/gemma-4-e4b-it-4bit\"\nrevision = \"475b9088d29754a3379866cf5aeb6b41acd313c2\"\nreasoning = \"off\"\nmmmu_pro = 51.2\n\n[[candidate]]\nname = \"Qwen3.5 4B\"\nrole = \"fast\"\nbackend = \"mlx\"\nmodel = \"mlx-community/Qwen3.5-4B-4bit\"\nrevision = \"0e7ffd5c629ef7719d4cbc04069232580bfa9d9c\"\nreasoning = \"off\"\nmmmu_pro = 62.1\n\n[[candidate]]\nname = \"Gemma 4 12B\"\nrole = \"fast\"\nbackend = \"mlx\"\nmodel = \"mlx-community/gemma-4-12B-it-4bit\"\nrevision = \"73bcf09092aa277861d5a191b989b666f7f32e8f\"\nreasoning = \"off\"\nmmmu_pro = 62.0\n\n[[candidate]]\nname = \"Qwen3.5 9B\"\nrole = \"fast\"\nbackend = \"mlx\"\nmodel = \"mlx-community/Qwen3.5-9B-4bit\"\nrevision = \"8b2b98c00a6b4d291155e4890773ca8f769aee53\"\nreasoning = \"off\"\nmmmu_pro = 66.8\n\n# ---------------------------------------------------------------------------------------\n# API models: OpenRouter, key from the environment variable OPENROUTER_API_KEY, one provider\n# endpoint pinned (no fallbacks). reasoning = OpenRouter's reasoning effort (\"none\" = off).\n\n[[candidate]]\nname = \"Gemma 4 31B @ ModelRun\"\nrole = \"fast\"\nbackend = \"openrouter\"\nmodel = \"google/gemma-4-31b-it\"\nprovider = \"modelrun/fp4\"\nreasoning = \"none\"\nmmmu_pro = 70.3\n\n[[candidate]]\nname = \"Qwen3.8 27B @ ModelRun\"\nrole = \"fast\"\nbackend = \"openrouter\"\nmodel = \"qwen/qwen3.8-27b\"\nprovider = \"modelrun/fp4\"\nreasoning = \"none\"\nmmmu_pro = 69.9\n\n[[candidate]]\nname = \"Qwen3.8 27B @ Wafer\"\nrole = \"fast\"\nbackend = \"openrouter\"\nmodel = \"qwen/qwen3.8-27b\"\nprovider = \"wafer/fp8\"\nreasoning = \"none\"\nmmmu_pro = 69.9\n\n[[candidate]]\nname = \"DeepSeek V4.1 Flash @ Prime Intellect\"\nrole = \"fast\"\nbackend = \"openrouter\"\nmodel = \"deepseek/deepseek-v4.1-flash-1017\"\nprovider = \"primeintellect\"\nreasoning = \"none\"\nmmmu_pro = 69.2\n\n[[candidate]]\nname = \"Qwen3.6 35B A3B @ CoreWeave\"\nrole = \"fast\"\nbackend = \"openrouter\"\nmodel = \"qwen/qwen3.6-35b-a3b\"\nprovider = \"coreweave/fp8\"\nreasoning = \"none\"\nmmmu_pro = 71.0\n\n[[candidate]]\nname = \"GPT-6 Luna (Medium) @ Google Vertex\"\nrole = \"slow\"\nbackend = \"openrouter\"\nmodel = \"openai/gpt-6-luna\"\nprovider = \"google-vertex/global\"\nreasoning = \"medium\"\nmmmu_pro = 77.9\n\n[[candidate]]\nname = \"GPT-6 Luna (Low) @ Amazon Bedrock\"\nrole = \"slow\"\nbackend = \"openrouter\"\nmodel = \"openai/gpt-6-luna\"\nprovider = \"amazon-bedrock/global\"\nreasoning = \"low\"\nmmmu_pro = 76.0\n"
+}

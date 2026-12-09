@@ -1,0 +1,2386 @@
+{
+  "task": "test_room",
+  "mode": "sequential",
+  "renderer": "three.js r160, WebGL, 768x432",
+  "tick_hz": 60,
+  "turns": [
+    {
+      "think_ms": 562,
+      "actions": [
+        [
+          "turn",
+          80,
+          5
+        ],
+        [
+          "w",
+          300
+        ]
+      ]
+    },
+    {
+      "think_ms": 574,
+      "actions": [
+        [
+          "turn",
+          45,
+          0
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 679,
+      "actions": [
+        [
+          "turn",
+          14,
+          -5
+        ],
+        [
+          "w",
+          300
+        ]
+      ]
+    },
+    {
+      "think_ms": 661,
+      "actions": [
+        [
+          "turn",
+          -56,
+          -4
+        ],
+        [
+          "w",
+          250
+        ]
+      ]
+    },
+    {
+      "think_ms": 573,
+      "actions": [
+        [
+          "turn",
+          -52,
+          -2
+        ],
+        [
+          "w",
+          350
+        ]
+      ]
+    },
+    {
+      "think_ms": 694,
+      "actions": [
+        [
+          "turn",
+          -6,
+          -5
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 699,
+      "actions": [
+        [
+          "turn",
+          -32,
+          5
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 651,
+      "actions": [
+        [
+          "turn",
+          13,
+          4
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 692,
+      "actions": [
+        [
+          "turn",
+          -32,
+          -5
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 657,
+      "actions": [
+        [
+          "turn",
+          -43,
+          -1
+        ],
+        [
+          "w",
+          500
+        ]
+      ]
+    },
+    {
+      "think_ms": 628,
+      "actions": [
+        [
+          "turn",
+          -179,
+          4
+        ],
+        [
+          "w",
+          250
+        ]
+      ]
+    },
+    {
+      "think_ms": 596,
+      "actions": [
+        [
+          "turn",
+          44,
+          5
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 598,
+      "actions": [
+        [
+          "turn",
+          14,
+          4
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 566,
+      "actions": [
+        [
+          "turn",
+          -48,
+          0
+        ],
+        [
+          "w",
+          300
+        ]
+      ]
+    },
+    {
+      "think_ms": 602,
+      "actions": [
+        [
+          "turn",
+          -53,
+          0
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 659,
+      "actions": [
+        [
+          "turn",
+          27,
+          0
+        ],
+        [
+          "w",
+          350
+        ]
+      ]
+    },
+    {
+      "think_ms": 699,
+      "actions": [
+        [
+          "turn",
+          -20,
+          0
+        ],
+        [
+          "w",
+          500
+        ]
+      ]
+    },
+    {
+      "think_ms": 613,
+      "actions": [
+        [
+          "turn",
+          -14,
+          -1
+        ],
+        [
+          "w",
+          350
+        ]
+      ]
+    },
+    {
+      "think_ms": 570,
+      "actions": [
+        [
+          "turn",
+          -37,
+          -2
+        ],
+        [
+          "w",
+          500
+        ]
+      ]
+    },
+    {
+      "think_ms": 637,
+      "actions": [
+        [
+          "turn",
+          -130,
+          2
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 568,
+      "actions": [
+        [
+          "turn",
+          -3,
+          -1
+        ],
+        [
+          "w",
+          450
+        ]
+      ]
+    },
+    {
+      "think_ms": 592,
+      "actions": [
+        [
+          "turn",
+          5,
+          1
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 675,
+      "actions": [
+        [
+          "turn",
+          -17,
+          -3
+        ],
+        [
+          "w",
+          500
+        ]
+      ]
+    },
+    {
+      "think_ms": 569,
+      "actions": [
+        [
+          "turn",
+          -55,
+          4
+        ],
+        [
+          "w",
+          350
+        ]
+      ]
+    },
+    {
+      "think_ms": 630,
+      "actions": [
+        [
+          "turn",
+          11,
+          0
+        ],
+        [
+          "w",
+          500
+        ]
+      ]
+    },
+    {
+      "think_ms": 677,
+      "actions": [
+        [
+          "turn",
+          28,
+          0
+        ],
+        [
+          "w",
+          300
+        ]
+      ]
+    },
+    {
+      "think_ms": 567,
+      "actions": [
+        [
+          "turn",
+          42,
+          0
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 566,
+      "actions": [
+        [
+          "turn",
+          134,
+          0
+        ],
+        [
+          "w",
+          500
+        ]
+      ]
+    },
+    {
+      "think_ms": 697,
+      "actions": [
+        [
+          "turn",
+          33,
+          -1
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 622,
+      "actions": [
+        [
+          "turn",
+          45,
+          1
+        ],
+        [
+          "w",
+          450
+        ]
+      ]
+    },
+    {
+      "think_ms": 638,
+      "actions": [
+        [
+          "turn",
+          -11,
+          0
+        ],
+        [
+          "w",
+          450
+        ]
+      ]
+    },
+    {
+      "think_ms": 640,
+      "actions": [
+        [
+          "turn",
+          60,
+          0
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 676,
+      "actions": [
+        [
+          "turn",
+          18,
+          -4
+        ],
+        [
+          "w",
+          250
+        ]
+      ]
+    },
+    {
+      "think_ms": 583,
+      "actions": [
+        [
+          "turn",
+          -33,
+          -1
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 677,
+      "actions": [
+        [
+          "turn",
+          -172,
+          1
+        ],
+        [
+          "w",
+          450
+        ]
+      ]
+    },
+    {
+      "think_ms": 652,
+      "actions": [
+        [
+          "turn",
+          -39,
+          2
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 660,
+      "actions": [
+        [
+          "turn",
+          -25,
+          -3
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 656,
+      "actions": [
+        [
+          "turn",
+          10,
+          -1
+        ],
+        [
+          "w",
+          500
+        ]
+      ]
+    },
+    {
+      "think_ms": 609,
+      "actions": [
+        [
+          "turn",
+          27,
+          1
+        ],
+        [
+          "w",
+          300
+        ]
+      ]
+    },
+    {
+      "think_ms": 588,
+      "actions": [
+        [
+          "turn",
+          -50,
+          -3
+        ],
+        [
+          "w",
+          250
+        ]
+      ]
+    },
+    {
+      "think_ms": 553,
+      "actions": [
+        [
+          "turn",
+          24,
+          -2
+        ],
+        [
+          "w",
+          250
+        ]
+      ]
+    },
+    {
+      "think_ms": 596,
+      "actions": [
+        [
+          "turn",
+          46,
+          4
+        ],
+        [
+          "w",
+          350
+        ]
+      ]
+    },
+    {
+      "think_ms": 657,
+      "actions": [
+        [
+          "turn",
+          92,
+          -3
+        ],
+        [
+          "w",
+          300
+        ]
+      ]
+    },
+    {
+      "think_ms": 694,
+      "actions": [
+        [
+          "turn",
+          -13,
+          4
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 563,
+      "actions": [
+        [
+          "turn",
+          -44,
+          3
+        ],
+        [
+          "w",
+          300
+        ]
+      ]
+    },
+    {
+      "think_ms": 693,
+      "actions": [
+        [
+          "turn",
+          55,
+          2
+        ],
+        [
+          "w",
+          350
+        ]
+      ]
+    },
+    {
+      "think_ms": 650,
+      "actions": [
+        [
+          "turn",
+          -10,
+          0
+        ],
+        [
+          "w",
+          350
+        ]
+      ]
+    },
+    {
+      "think_ms": 652,
+      "actions": [
+        [
+          "turn",
+          1,
+          0
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 603,
+      "actions": [
+        [
+          "turn",
+          -36,
+          -4
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 637,
+      "actions": [
+        [
+          "turn",
+          -40,
+          -4
+        ],
+        [
+          "w",
+          350
+        ]
+      ]
+    },
+    {
+      "think_ms": 550,
+      "actions": [
+        [
+          "turn",
+          -54,
+          -4
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 643,
+      "actions": [
+        [
+          "turn",
+          -107,
+          -4
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 603,
+      "actions": [
+        [
+          "turn",
+          -57,
+          -4
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 614,
+      "actions": [
+        [
+          "turn",
+          -12,
+          -3
+        ],
+        [
+          "w",
+          400
+        ]
+      ]
+    },
+    {
+      "think_ms": 671,
+      "actions": [
+        [
+          "turn",
+          17,
+          0
+        ],
+        [
+          "w",
+          300
+        ]
+      ]
+    },
+    {
+      "think_ms": 669,
+      "actions": [
+        [
+          "turn",
+          -46,
+          2
+        ],
+        [
+          "w",
+          200
+        ]
+      ]
+    },
+    {
+      "think_ms": 571,
+      "actions": [
+        [
+          "turn",
+          1,
+          -1
+        ],
+        [
+          "w",
+          350
+        ]
+      ]
+    },
+    {
+      "think_ms": 672,
+      "actions": [
+        [
+          "turn",
+          152,
+          -1
+        ],
+        [
+          "w",
+          250
+        ]
+      ]
+    },
+    {
+      "think_ms": 682,
+      "actions": [
+        [
+          "turn",
+          28,
+          -3
+        ],
+        [
+          "w",
+          500
+        ]
+      ]
+    }
+  ],
+  "frames": [
+    {
+      "index": 0,
+      "file": "frame_00.png",
+      "tick": 0,
+      "time_ms": 0,
+      "x_m": -2.5,
+      "z_m": 2.5,
+      "yaw_deg": -30,
+      "pitch_deg": 0,
+      "in_goal": false,
+      "dist_to_goal_m": 5.233,
+      "think_ms_after": 567,
+      "actions_after": [
+        [
+          "turn",
+          80,
+          5
+        ],
+        [
+          "w",
+          300
+        ]
+      ],
+      "actions_ms_after": 300,
+      "age_ms": 57017
+    },
+    {
+      "index": 1,
+      "file": "frame_01.png",
+      "tick": 52,
+      "time_ms": 867,
+      "x_m": -2.04,
+      "z_m": 2.114,
+      "yaw_deg": 50,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 4.635,
+      "think_ms_after": 566,
+      "actions_after": [
+        [
+          "turn",
+          45,
+          0
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 56150
+    },
+    {
+      "index": 2,
+      "file": "frame_02.png",
+      "tick": 98,
+      "time_ms": 1633,
+      "x_m": -1.642,
+      "z_m": 2.149,
+      "yaw_deg": 95,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 4.392,
+      "think_ms_after": 684,
+      "actions_after": [
+        [
+          "turn",
+          14,
+          -5
+        ],
+        [
+          "w",
+          300
+        ]
+      ],
+      "actions_ms_after": 300,
+      "age_ms": 55384
+    },
+    {
+      "index": 3,
+      "file": "frame_03.png",
+      "tick": 157,
+      "time_ms": 2617,
+      "x_m": -1.075,
+      "z_m": 2.345,
+      "yaw_deg": 109,
+      "pitch_deg": 0,
+      "in_goal": false,
+      "dist_to_goal_m": 4.212,
+      "think_ms_after": 666,
+      "actions_after": [
+        [
+          "turn",
+          -56,
+          -4
+        ],
+        [
+          "w",
+          250
+        ]
+      ],
+      "actions_ms_after": 250,
+      "age_ms": 54400
+    },
+    {
+      "index": 4,
+      "file": "frame_04.png",
+      "tick": 212,
+      "time_ms": 3533,
+      "x_m": -0.675,
+      "z_m": 2.044,
+      "yaw_deg": 53,
+      "pitch_deg": -4,
+      "in_goal": false,
+      "dist_to_goal_m": 3.747,
+      "think_ms_after": 567,
+      "actions_after": [
+        [
+          "turn",
+          -52,
+          -2
+        ],
+        [
+          "w",
+          350
+        ]
+      ],
+      "actions_ms_after": 350,
+      "age_ms": 53484
+    },
+    {
+      "index": 5,
+      "file": "frame_05.png",
+      "tick": 267,
+      "time_ms": 4450,
+      "x_m": -0.663,
+      "z_m": 1.344,
+      "yaw_deg": 1,
+      "pitch_deg": -6,
+      "in_goal": false,
+      "dist_to_goal_m": 3.153,
+      "think_ms_after": 700,
+      "actions_after": [
+        [
+          "turn",
+          -6,
+          -5
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 52567
+    },
+    {
+      "index": 6,
+      "file": "frame_06.png",
+      "tick": 333,
+      "time_ms": 5550,
+      "x_m": -0.733,
+      "z_m": 0.547,
+      "yaw_deg": -5,
+      "pitch_deg": -11,
+      "in_goal": false,
+      "dist_to_goal_m": 2.605,
+      "think_ms_after": 700,
+      "actions_after": [
+        [
+          "turn",
+          -32,
+          5
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 51467
+    },
+    {
+      "index": 7,
+      "file": "frame_07.png",
+      "tick": 387,
+      "time_ms": 6450,
+      "x_m": -0.974,
+      "z_m": 0.227,
+      "yaw_deg": -37,
+      "pitch_deg": -6,
+      "in_goal": false,
+      "dist_to_goal_m": 2.6,
+      "think_ms_after": 650,
+      "actions_after": [
+        [
+          "turn",
+          13,
+          4
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 50567
+    },
+    {
+      "index": 8,
+      "file": "frame_08.png",
+      "tick": 438,
+      "time_ms": 7300,
+      "x_m": -1.136,
+      "z_m": -0.138,
+      "yaw_deg": -24,
+      "pitch_deg": -2,
+      "in_goal": false,
+      "dist_to_goal_m": 2.566,
+      "think_ms_after": 700,
+      "actions_after": [
+        [
+          "turn",
+          -32,
+          -5
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 49717
+    },
+    {
+      "index": 9,
+      "file": "frame_09.png",
+      "tick": 492,
+      "time_ms": 8200,
+      "x_m": -1.468,
+      "z_m": -0.362,
+      "yaw_deg": -56,
+      "pitch_deg": -7,
+      "in_goal": false,
+      "dist_to_goal_m": 2.796,
+      "think_ms_after": 650,
+      "actions_after": [
+        [
+          "turn",
+          -43,
+          -1
+        ],
+        [
+          "w",
+          500
+        ]
+      ],
+      "actions_ms_after": 500,
+      "age_ms": 48817
+    },
+    {
+      "index": 10,
+      "file": "frame_10.png",
+      "tick": 561,
+      "time_ms": 9350,
+      "x_m": -2.455,
+      "z_m": -0.205,
+      "yaw_deg": -99,
+      "pitch_deg": -8,
+      "in_goal": false,
+      "dist_to_goal_m": 3.788,
+      "think_ms_after": 633,
+      "actions_after": [
+        [
+          "turn",
+          -179,
+          4
+        ],
+        [
+          "w",
+          250
+        ]
+      ],
+      "actions_ms_after": 250,
+      "age_ms": 47667
+    },
+    {
+      "index": 11,
+      "file": "frame_11.png",
+      "tick": 614,
+      "time_ms": 10233,
+      "x_m": -1.96,
+      "z_m": -0.275,
+      "yaw_deg": -278,
+      "pitch_deg": -4,
+      "in_goal": false,
+      "dist_to_goal_m": 3.293,
+      "think_ms_after": 600,
+      "actions_after": [
+        [
+          "turn",
+          44,
+          5
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 46784
+    },
+    {
+      "index": 12,
+      "file": "frame_12.png",
+      "tick": 674,
+      "time_ms": 11233,
+      "x_m": -1.313,
+      "z_m": 0.195,
+      "yaw_deg": -234,
+      "pitch_deg": 1,
+      "in_goal": false,
+      "dist_to_goal_m": 2.875,
+      "think_ms_after": 600,
+      "actions_after": [
+        [
+          "turn",
+          14,
+          4
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 45784
+    },
+    {
+      "index": 13,
+      "file": "frame_13.png",
+      "tick": 722,
+      "time_ms": 12033,
+      "x_m": -1.056,
+      "z_m": 0.502,
+      "yaw_deg": -220,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 2.826,
+      "think_ms_after": 567,
+      "actions_after": [
+        [
+          "turn",
+          -48,
+          0
+        ],
+        [
+          "w",
+          300
+        ]
+      ],
+      "actions_ms_after": 300,
+      "age_ms": 44984
+    },
+    {
+      "index": 14,
+      "file": "frame_14.png",
+      "tick": 774,
+      "time_ms": 12900,
+      "x_m": -0.456,
+      "z_m": 0.523,
+      "yaw_deg": -268,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 2.39,
+      "think_ms_after": 600,
+      "actions_after": [
+        [
+          "turn",
+          -53,
+          0
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 44117
+    },
+    {
+      "index": 15,
+      "file": "frame_15.png",
+      "tick": 834,
+      "time_ms": 13900,
+      "x_m": 0.047,
+      "z_m": -0.099,
+      "yaw_deg": -321,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 1.594,
+      "think_ms_after": 667,
+      "actions_after": [
+        [
+          "turn",
+          27,
+          0
+        ],
+        [
+          "w",
+          350
+        ]
+      ],
+      "actions_ms_after": 350,
+      "age_ms": 43117
+    },
+    {
+      "index": 16,
+      "file": "frame_16.png",
+      "tick": 895,
+      "time_ms": 14917,
+      "x_m": 0.687,
+      "z_m": -0.384,
+      "yaw_deg": -294,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 0.964,
+      "think_ms_after": 700,
+      "actions_after": [
+        [
+          "turn",
+          -20,
+          0
+        ],
+        [
+          "w",
+          500
+        ]
+      ],
+      "actions_ms_after": 500,
+      "age_ms": 42100
+    },
+    {
+      "index": 17,
+      "file": "frame_17.png",
+      "tick": 967,
+      "time_ms": 16117,
+      "x_m": 1.406,
+      "z_m": -1.078,
+      "yaw_deg": -314,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 0.122,
+      "think_ms_after": 616,
+      "actions_after": [
+        [
+          "turn",
+          -14,
+          -1
+        ],
+        [
+          "w",
+          350
+        ]
+      ],
+      "actions_ms_after": 350,
+      "age_ms": 40900
+    },
+    {
+      "index": 18,
+      "file": "frame_18.png",
+      "tick": 1025,
+      "time_ms": 17083,
+      "x_m": 1.777,
+      "z_m": -1.672,
+      "yaw_deg": -328,
+      "pitch_deg": 4,
+      "in_goal": true,
+      "dist_to_goal_m": 0,
+      "think_ms_after": 567,
+      "actions_after": [
+        [
+          "turn",
+          -37,
+          -2
+        ],
+        [
+          "w",
+          500
+        ]
+      ],
+      "actions_ms_after": 500,
+      "age_ms": 39934
+    },
+    {
+      "index": 19,
+      "file": "frame_19.png",
+      "tick": 1089,
+      "time_ms": 18150,
+      "x_m": 1.69,
+      "z_m": -2.668,
+      "yaw_deg": -365,
+      "pitch_deg": 2,
+      "in_goal": true,
+      "dist_to_goal_m": 0,
+      "think_ms_after": 633,
+      "actions_after": [
+        [
+          "turn",
+          -130,
+          2
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 38867
+    },
+    {
+      "index": 20,
+      "file": "frame_20.png",
+      "tick": 1151,
+      "time_ms": 19183,
+      "x_m": 1.124,
+      "z_m": -2.103,
+      "yaw_deg": -495,
+      "pitch_deg": 4,
+      "in_goal": false,
+      "dist_to_goal_m": 0.076,
+      "think_ms_after": 567,
+      "actions_after": [
+        [
+          "turn",
+          -3,
+          -1
+        ],
+        [
+          "w",
+          450
+        ]
+      ],
+      "actions_ms_after": 450,
+      "age_ms": 37834
+    },
+    {
+      "index": 21,
+      "file": "frame_21.png",
+      "tick": 1212,
+      "time_ms": 20200,
+      "x_m": 0.522,
+      "z_m": -1.434,
+      "yaw_deg": -498,
+      "pitch_deg": 3,
+      "in_goal": false,
+      "dist_to_goal_m": 0.678,
+      "think_ms_after": 600,
+      "actions_after": [
+        [
+          "turn",
+          5,
+          1
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 36817
+    },
+    {
+      "index": 22,
+      "file": "frame_22.png",
+      "tick": 1260,
+      "time_ms": 21000,
+      "x_m": 0.229,
+      "z_m": -1.161,
+      "yaw_deg": -493,
+      "pitch_deg": 4,
+      "in_goal": false,
+      "dist_to_goal_m": 0.972,
+      "think_ms_after": 683,
+      "actions_after": [
+        [
+          "turn",
+          -17,
+          -3
+        ],
+        [
+          "w",
+          500
+        ]
+      ],
+      "actions_ms_after": 500,
+      "age_ms": 36017
+    },
+    {
+      "index": 23,
+      "file": "frame_23.png",
+      "tick": 1331,
+      "time_ms": 22183,
+      "x_m": -0.271,
+      "z_m": -0.295,
+      "yaw_deg": -510,
+      "pitch_deg": 1,
+      "in_goal": false,
+      "dist_to_goal_m": 1.727,
+      "think_ms_after": 567,
+      "actions_after": [
+        [
+          "turn",
+          -55,
+          4
+        ],
+        [
+          "w",
+          350
+        ]
+      ],
+      "actions_ms_after": 350,
+      "age_ms": 34834
+    },
+    {
+      "index": 24,
+      "file": "frame_24.png",
+      "tick": 1386,
+      "time_ms": 23100,
+      "x_m": 0.025,
+      "z_m": 0.339,
+      "yaw_deg": -565,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 1.937,
+      "think_ms_after": 633,
+      "actions_after": [
+        [
+          "turn",
+          11,
+          0
+        ],
+        [
+          "w",
+          500
+        ]
+      ],
+      "actions_ms_after": 500,
+      "age_ms": 33917
+    },
+    {
+      "index": 25,
+      "file": "frame_25.png",
+      "tick": 1454,
+      "time_ms": 24233,
+      "x_m": 0.267,
+      "z_m": 1.31,
+      "yaw_deg": -554,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 2.678,
+      "think_ms_after": 684,
+      "actions_after": [
+        [
+          "turn",
+          28,
+          0
+        ],
+        [
+          "w",
+          300
+        ]
+      ],
+      "actions_ms_after": 300,
+      "age_ms": 32784
+    },
+    {
+      "index": 26,
+      "file": "frame_26.png",
+      "tick": 1513,
+      "time_ms": 25217,
+      "x_m": 0.122,
+      "z_m": 1.892,
+      "yaw_deg": -526,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 3.275,
+      "think_ms_after": 566,
+      "actions_after": [
+        [
+          "turn",
+          42,
+          0
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 31800
+    },
+    {
+      "index": 27,
+      "file": "frame_27.png",
+      "tick": 1571,
+      "time_ms": 26183,
+      "x_m": -0.541,
+      "z_m": 2.339,
+      "yaw_deg": -484,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 3.945,
+      "think_ms_after": 567,
+      "actions_after": [
+        [
+          "turn",
+          134,
+          0
+        ],
+        [
+          "w",
+          500
+        ]
+      ],
+      "actions_ms_after": 500,
+      "age_ms": 30834
+    },
+    {
+      "index": 28,
+      "file": "frame_28.png",
+      "tick": 1635,
+      "time_ms": 27250,
+      "x_m": -0.368,
+      "z_m": 1.355,
+      "yaw_deg": -350,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 2.997,
+      "think_ms_after": 700,
+      "actions_after": [
+        [
+          "turn",
+          33,
+          -1
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 29767
+    },
+    {
+      "index": 29,
+      "file": "frame_29.png",
+      "tick": 1689,
+      "time_ms": 28150,
+      "x_m": -0.095,
+      "z_m": 1.062,
+      "yaw_deg": -317,
+      "pitch_deg": 4,
+      "in_goal": false,
+      "dist_to_goal_m": 2.606,
+      "think_ms_after": 617,
+      "actions_after": [
+        [
+          "turn",
+          45,
+          1
+        ],
+        [
+          "w",
+          450
+        ]
+      ],
+      "actions_ms_after": 450,
+      "age_ms": 28867
+    },
+    {
+      "index": 30,
+      "file": "frame_30.png",
+      "tick": 1753,
+      "time_ms": 29217,
+      "x_m": 0.804,
+      "z_m": 1.031,
+      "yaw_deg": -272,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 2.265,
+      "think_ms_after": 633,
+      "actions_after": [
+        [
+          "turn",
+          -11,
+          0
+        ],
+        [
+          "w",
+          450
+        ]
+      ],
+      "actions_ms_after": 450,
+      "age_ms": 27800
+    },
+    {
+      "index": 31,
+      "file": "frame_31.png",
+      "tick": 1818,
+      "time_ms": 30300,
+      "x_m": 1.681,
+      "z_m": 0.828,
+      "yaw_deg": -283,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 2.028,
+      "think_ms_after": 633,
+      "actions_after": [
+        [
+          "turn",
+          60,
+          0
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 26717
+    },
+    {
+      "index": 32,
+      "file": "frame_32.png",
+      "tick": 1868,
+      "time_ms": 31133,
+      "x_m": 1.954,
+      "z_m": 1.121,
+      "yaw_deg": -223,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 2.321,
+      "think_ms_after": 684,
+      "actions_after": [
+        [
+          "turn",
+          18,
+          -4
+        ],
+        [
+          "w",
+          250
+        ]
+      ],
+      "actions_ms_after": 250,
+      "age_ms": 25884
+    },
+    {
+      "index": 33,
+      "file": "frame_33.png",
+      "tick": 1924,
+      "time_ms": 32067,
+      "x_m": 2.166,
+      "z_m": 1.574,
+      "yaw_deg": -205,
+      "pitch_deg": 1,
+      "in_goal": false,
+      "dist_to_goal_m": 2.774,
+      "think_ms_after": 583,
+      "actions_after": [
+        [
+          "turn",
+          -33,
+          -1
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 24950
+    },
+    {
+      "index": 34,
+      "file": "frame_34.png",
+      "tick": 1971,
+      "time_ms": 32850,
+      "x_m": 2.505,
+      "z_m": 1.786,
+      "yaw_deg": -238,
+      "pitch_deg": 0,
+      "in_goal": false,
+      "dist_to_goal_m": 2.986,
+      "think_ms_after": 683,
+      "actions_after": [
+        [
+          "turn",
+          -172,
+          1
+        ],
+        [
+          "w",
+          450
+        ]
+      ],
+      "actions_ms_after": 450,
+      "age_ms": 24167
+    },
+    {
+      "index": 35,
+      "file": "frame_35.png",
+      "tick": 2039,
+      "time_ms": 33983,
+      "x_m": 1.815,
+      "z_m": 1.207,
+      "yaw_deg": -410,
+      "pitch_deg": 1,
+      "in_goal": false,
+      "dist_to_goal_m": 2.407,
+      "think_ms_after": 650,
+      "actions_after": [
+        [
+          "turn",
+          -39,
+          2
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 23034
+    },
+    {
+      "index": 36,
+      "file": "frame_36.png",
+      "tick": 2090,
+      "time_ms": 34833,
+      "x_m": 1.415,
+      "z_m": 1.2,
+      "yaw_deg": -449,
+      "pitch_deg": 3,
+      "in_goal": false,
+      "dist_to_goal_m": 2.4,
+      "think_ms_after": 667,
+      "actions_after": [
+        [
+          "turn",
+          -25,
+          -3
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 22184
+    },
+    {
+      "index": 37,
+      "file": "frame_37.png",
+      "tick": 2154,
+      "time_ms": 35900,
+      "x_m": 0.685,
+      "z_m": 1.526,
+      "yaw_deg": -474,
+      "pitch_deg": 0,
+      "in_goal": false,
+      "dist_to_goal_m": 2.774,
+      "think_ms_after": 650,
+      "actions_after": [
+        [
+          "turn",
+          10,
+          -1
+        ],
+        [
+          "w",
+          500
+        ]
+      ],
+      "actions_ms_after": 500,
+      "age_ms": 21117
+    },
+    {
+      "index": 38,
+      "file": "frame_38.png",
+      "tick": 2223,
+      "time_ms": 37050,
+      "x_m": -0.286,
+      "z_m": 1.768,
+      "yaw_deg": -464,
+      "pitch_deg": -1,
+      "in_goal": false,
+      "dist_to_goal_m": 3.319,
+      "think_ms_after": 617,
+      "actions_after": [
+        [
+          "turn",
+          27,
+          1
+        ],
+        [
+          "w",
+          300
+        ]
+      ],
+      "actions_ms_after": 300,
+      "age_ms": 19967
+    },
+    {
+      "index": 39,
+      "file": "frame_39.png",
+      "tick": 2278,
+      "time_ms": 37967,
+      "x_m": -0.87,
+      "z_m": 1.633,
+      "yaw_deg": -437,
+      "pitch_deg": 0,
+      "in_goal": false,
+      "dist_to_goal_m": 3.509,
+      "think_ms_after": 583,
+      "actions_after": [
+        [
+          "turn",
+          -50,
+          -3
+        ],
+        [
+          "w",
+          250
+        ]
+      ],
+      "actions_ms_after": 250,
+      "age_ms": 19050
+    },
+    {
+      "index": 40,
+      "file": "frame_40.png",
+      "tick": 2328,
+      "time_ms": 38800,
+      "x_m": -1.27,
+      "z_m": 1.934,
+      "yaw_deg": -487,
+      "pitch_deg": -3,
+      "in_goal": false,
+      "dist_to_goal_m": 3.99,
+      "think_ms_after": 550,
+      "actions_after": [
+        [
+          "turn",
+          24,
+          -2
+        ],
+        [
+          "w",
+          250
+        ]
+      ],
+      "actions_ms_after": 250,
+      "age_ms": 18217
+    },
+    {
+      "index": 41,
+      "file": "frame_41.png",
+      "tick": 2376,
+      "time_ms": 39600,
+      "x_m": -1.757,
+      "z_m": 2.046,
+      "yaw_deg": -463,
+      "pitch_deg": -5,
+      "in_goal": false,
+      "dist_to_goal_m": 4.391,
+      "think_ms_after": 600,
+      "actions_after": [
+        [
+          "turn",
+          46,
+          4
+        ],
+        [
+          "w",
+          350
+        ]
+      ],
+      "actions_ms_after": 350,
+      "age_ms": 17417
+    },
+    {
+      "index": 42,
+      "file": "frame_42.png",
+      "tick": 2433,
+      "time_ms": 40550,
+      "x_m": -2.344,
+      "z_m": 1.665,
+      "yaw_deg": -417,
+      "pitch_deg": -1,
+      "in_goal": false,
+      "dist_to_goal_m": 4.557,
+      "think_ms_after": 650,
+      "actions_after": [
+        [
+          "turn",
+          92,
+          -3
+        ],
+        [
+          "w",
+          300
+        ]
+      ],
+      "actions_ms_after": 300,
+      "age_ms": 16467
+    },
+    {
+      "index": 43,
+      "file": "frame_43.png",
+      "tick": 2490,
+      "time_ms": 41500,
+      "x_m": -2,
+      "z_m": 1.173,
+      "yaw_deg": -325,
+      "pitch_deg": -4,
+      "in_goal": false,
+      "dist_to_goal_m": 3.984,
+      "think_ms_after": 700,
+      "actions_after": [
+        [
+          "turn",
+          -13,
+          4
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 15517
+    },
+    {
+      "index": 44,
+      "file": "frame_44.png",
+      "tick": 2556,
+      "time_ms": 42600,
+      "x_m": -1.7,
+      "z_m": 0.432,
+      "yaw_deg": -338,
+      "pitch_deg": 0,
+      "in_goal": false,
+      "dist_to_goal_m": 3.328,
+      "think_ms_after": 567,
+      "actions_after": [
+        [
+          "turn",
+          -44,
+          3
+        ],
+        [
+          "w",
+          300
+        ]
+      ],
+      "actions_ms_after": 300,
+      "age_ms": 14417
+    },
+    {
+      "index": 45,
+      "file": "frame_45.png",
+      "tick": 2608,
+      "time_ms": 43467,
+      "x_m": -1.925,
+      "z_m": -0.125,
+      "yaw_deg": -382,
+      "pitch_deg": 3,
+      "in_goal": false,
+      "dist_to_goal_m": 3.305,
+      "think_ms_after": 700,
+      "actions_after": [
+        [
+          "turn",
+          55,
+          2
+        ],
+        [
+          "w",
+          350
+        ]
+      ],
+      "actions_ms_after": 350,
+      "age_ms": 13550
+    },
+    {
+      "index": 46,
+      "file": "frame_46.png",
+      "tick": 2671,
+      "time_ms": 44517,
+      "x_m": -1.544,
+      "z_m": -0.712,
+      "yaw_deg": -327,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 2.787,
+      "think_ms_after": 650,
+      "actions_after": [
+        [
+          "turn",
+          -10,
+          0
+        ],
+        [
+          "w",
+          350
+        ]
+      ],
+      "actions_ms_after": 350,
+      "age_ms": 12500
+    },
+    {
+      "index": 47,
+      "file": "frame_47.png",
+      "tick": 2731,
+      "time_ms": 45517,
+      "x_m": -1.27,
+      "z_m": -1.356,
+      "yaw_deg": -337,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 2.47,
+      "think_ms_after": 650,
+      "actions_after": [
+        [
+          "turn",
+          1,
+          0
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 11500
+    },
+    {
+      "index": 48,
+      "file": "frame_48.png",
+      "tick": 2782,
+      "time_ms": 46367,
+      "x_m": -1.107,
+      "z_m": -1.722,
+      "yaw_deg": -336,
+      "pitch_deg": 5,
+      "in_goal": false,
+      "dist_to_goal_m": 2.307,
+      "think_ms_after": 600,
+      "actions_after": [
+        [
+          "turn",
+          -36,
+          -4
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 10650
+    },
+    {
+      "index": 49,
+      "file": "frame_49.png",
+      "tick": 2830,
+      "time_ms": 47167,
+      "x_m": -1.191,
+      "z_m": -2.113,
+      "yaw_deg": -372,
+      "pitch_deg": 1,
+      "in_goal": false,
+      "dist_to_goal_m": 2.391,
+      "think_ms_after": 633,
+      "actions_after": [
+        [
+          "turn",
+          -40,
+          -4
+        ],
+        [
+          "w",
+          350
+        ]
+      ],
+      "actions_ms_after": 350,
+      "age_ms": 9850
+    },
+    {
+      "index": 50,
+      "file": "frame_50.png",
+      "tick": 2889,
+      "time_ms": 48150,
+      "x_m": -1.742,
+      "z_m": -2.544,
+      "yaw_deg": -412,
+      "pitch_deg": -3,
+      "in_goal": false,
+      "dist_to_goal_m": 2.942,
+      "think_ms_after": 550,
+      "actions_after": [
+        [
+          "turn",
+          -54,
+          -4
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 8867
+    },
+    {
+      "index": 51,
+      "file": "frame_51.png",
+      "tick": 2946,
+      "time_ms": 49100,
+      "x_m": -2.511,
+      "z_m": -2.323,
+      "yaw_deg": -466,
+      "pitch_deg": -7,
+      "in_goal": false,
+      "dist_to_goal_m": 3.711,
+      "think_ms_after": 650,
+      "actions_after": [
+        [
+          "turn",
+          -107,
+          -4
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 7917
+    },
+    {
+      "index": 52,
+      "file": "frame_52.png",
+      "tick": 3009,
+      "time_ms": 50150,
+      "x_m": -2.076,
+      "z_m": -1.652,
+      "yaw_deg": -573,
+      "pitch_deg": -11,
+      "in_goal": false,
+      "dist_to_goal_m": 3.276,
+      "think_ms_after": 600,
+      "actions_after": [
+        [
+          "turn",
+          -57,
+          -4
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 6867
+    },
+    {
+      "index": 53,
+      "file": "frame_53.png",
+      "tick": 3069,
+      "time_ms": 51150,
+      "x_m": -1.276,
+      "z_m": -1.652,
+      "yaw_deg": -630,
+      "pitch_deg": -15,
+      "in_goal": false,
+      "dist_to_goal_m": 2.476,
+      "think_ms_after": 617,
+      "actions_after": [
+        [
+          "turn",
+          -12,
+          -3
+        ],
+        [
+          "w",
+          400
+        ]
+      ],
+      "actions_ms_after": 400,
+      "age_ms": 5867
+    },
+    {
+      "index": 54,
+      "file": "frame_54.png",
+      "tick": 3130,
+      "time_ms": 52167,
+      "x_m": -0.493,
+      "z_m": -1.819,
+      "yaw_deg": -642,
+      "pitch_deg": -18,
+      "in_goal": false,
+      "dist_to_goal_m": 1.693,
+      "think_ms_after": 666,
+      "actions_after": [
+        [
+          "turn",
+          17,
+          0
+        ],
+        [
+          "w",
+          300
+        ]
+      ],
+      "actions_ms_after": 300,
+      "age_ms": 4850
+    },
+    {
+      "index": 55,
+      "file": "frame_55.png",
+      "tick": 3188,
+      "time_ms": 53133,
+      "x_m": 0.105,
+      "z_m": -1.766,
+      "yaw_deg": -625,
+      "pitch_deg": -18,
+      "in_goal": false,
+      "dist_to_goal_m": 1.095,
+      "think_ms_after": 667,
+      "actions_after": [
+        [
+          "turn",
+          -46,
+          2
+        ],
+        [
+          "w",
+          200
+        ]
+      ],
+      "actions_ms_after": 200,
+      "age_ms": 3884
+    },
+    {
+      "index": 56,
+      "file": "frame_56.png",
+      "tick": 3240,
+      "time_ms": 54000,
+      "x_m": 0.407,
+      "z_m": -2.029,
+      "yaw_deg": -671,
+      "pitch_deg": -16,
+      "in_goal": false,
+      "dist_to_goal_m": 0.793,
+      "think_ms_after": 567,
+      "actions_after": [
+        [
+          "turn",
+          1,
+          -1
+        ],
+        [
+          "w",
+          350
+        ]
+      ],
+      "actions_ms_after": 350,
+      "age_ms": 3017
+    },
+    {
+      "index": 57,
+      "file": "frame_57.png",
+      "tick": 3295,
+      "time_ms": 54917,
+      "x_m": 0.943,
+      "z_m": -2.479,
+      "yaw_deg": -670,
+      "pitch_deg": -17,
+      "in_goal": false,
+      "dist_to_goal_m": 0.257,
+      "think_ms_after": 666,
+      "actions_after": [
+        [
+          "turn",
+          152,
+          -1
+        ],
+        [
+          "w",
+          250
+        ]
+      ],
+      "actions_ms_after": 250,
+      "age_ms": 2100
+    },
+    {
+      "index": 58,
+      "file": "frame_58.png",
+      "tick": 3350,
+      "time_ms": 55833,
+      "x_m": 0.756,
+      "z_m": -2.015,
+      "yaw_deg": -518,
+      "pitch_deg": -18,
+      "in_goal": false,
+      "dist_to_goal_m": 0.444,
+      "think_ms_after": 684,
+      "actions_after": [
+        [
+          "turn",
+          28,
+          -3
+        ],
+        [
+          "w",
+          500
+        ]
+      ],
+      "actions_ms_after": 500,
+      "age_ms": 1184
+    },
+    {
+      "index": 59,
+      "file": "frame_59.png",
+      "tick": 3421,
+      "time_ms": 57017,
+      "x_m": -0.011,
+      "z_m": -1.372,
+      "yaw_deg": -490,
+      "pitch_deg": -21,
+      "in_goal": false,
+      "dist_to_goal_m": 1.211,
+      "think_ms_after": null,
+      "actions_after": null,
+      "actions_ms_after": null,
+      "age_ms": 0
+    }
+  ]
+}

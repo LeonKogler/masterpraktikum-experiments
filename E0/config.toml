@@ -1,0 +1,167 @@
+# E0 measurement setup: which models are measured and how.
+# The candidates come from the pre-selection plots (plots/, data/api_candidates.csv,
+# data/local_candidates.csv). Change this file, not the code.
+
+[run]
+calls_per_model = 50   # proposal: 50 calls per model and setting
+warmup_calls = 2       # made before the measured calls and not counted (connection, model load)
+temperature = 0.0
+timeout_s = 120        # a call that takes longer counts as failed
+eur_usd = 1.15         # exchange rate for the cost rule (assumption)
+
+[rules]                # the proposal's rules, fixed before measuring
+fast_p90_s = 1.0       # fast model: highest MMMU-Pro with p90 latency < 1 s ...
+fast_min_valid = 0.95  # ... and at least 95 % valid answers
+slow_p90_s = 10.0      # slow model: highest MMMU-Pro with p90 latency < 10 s ...
+slow_max_cost_eur = 0.002  # ... and a mean cost per call < 0.002 EUR
+
+# How each role is called:
+#   fast candidates: single-model prompt (prompts/system_single.txt), 3 images, as in E1;
+#                    reasoning off.
+#   slow candidates: slow-worker prompt (prompts/system_slow.txt) at 3 and at 10 images,
+#                    to see what the extra images cost; the rule is checked at 10 images.
+[roles.fast]
+prompt = "single"
+images = [3]
+max_tokens = 400
+
+[roles.slow]
+prompt = "slow"
+images = [3, 10]
+rule_images = 10
+max_tokens = 4000      # includes the thinking tokens of reasoning models
+
+# ---------------------------------------------------------------------------------------
+# Local models: run with MLX (mlx-vlm) on the laptop, 4-bit weights from Hugging Face,
+# pinned to a commit. Download them with: uv run python scripts/download_models.py
+# reasoning = "off" passes enable_thinking=False to the chat template where supported.
+
+[[candidate]]
+name = "Qwen3.5 0.8B"
+role = "fast"
+backend = "mlx"
+model = "mlx-community/Qwen3.5-0.8B-4bit"
+revision = "da28692b5f139cb0ec58a356b437486b7dac7462"
+reasoning = "off"
+mmmu_pro = 25.7
+
+[[candidate]]
+name = "MiniCPM-V 4.6 1.3B"
+role = "fast"
+backend = "mlx"
+model = "mlx-community/MiniCPM-V-4.6-4bit"
+revision = "86cd463d33a946e4481b77e3c10fc63121b60a19"
+reasoning = "off"
+mmmu_pro = 37.9
+
+[[candidate]]
+name = "LFM3-VL-2B"
+role = "fast"
+backend = "mlx"
+model = "LiquidAI/LFM3-VL-2B-MLX-4bit"
+revision = "d0d7edaf1b462161720898e46687c6fdaae6caee"
+reasoning = "off"      # AA lists it as a reasoning model; its 47.5 may be optimistic without thinking
+mmmu_pro = 47.5
+
+[[candidate]]
+name = "Gemma 4 E4B"
+role = "fast"
+backend = "mlx"
+model = "mlx-community/gemma-4-e4b-it-4bit"
+revision = "475b9088d29754a3379866cf5aeb6b41acd313c2"
+reasoning = "off"
+mmmu_pro = 51.2
+
+[[candidate]]
+name = "Qwen3.5 4B"
+role = "fast"
+backend = "mlx"
+model = "mlx-community/Qwen3.5-4B-4bit"
+revision = "0e7ffd5c629ef7719d4cbc04069232580bfa9d9c"
+reasoning = "off"
+mmmu_pro = 62.1
+
+[[candidate]]
+name = "Gemma 4 12B"
+role = "fast"
+backend = "mlx"
+model = "mlx-community/gemma-4-12B-it-4bit"
+revision = "73bcf09092aa277861d5a191b989b666f7f32e8f"
+reasoning = "off"
+mmmu_pro = 62.0
+
+[[candidate]]
+name = "Qwen3.5 9B"
+role = "fast"
+backend = "mlx"
+model = "mlx-community/Qwen3.5-9B-4bit"
+revision = "8b2b98c00a6b4d291155e4890773ca8f769aee53"
+reasoning = "off"
+mmmu_pro = 66.8
+
+# ---------------------------------------------------------------------------------------
+# API models: OpenRouter, key from the environment variable OPENROUTER_API_KEY, one provider
+# endpoint pinned (no fallbacks). reasoning = OpenRouter's reasoning effort ("none" = off).
+
+[[candidate]]
+name = "Gemma 4 31B @ ModelRun"
+role = "fast"
+backend = "openrouter"
+model = "google/gemma-4-31b-it"
+provider = "modelrun/fp4"
+reasoning = "none"
+mmmu_pro = 70.3
+
+[[candidate]]
+name = "Qwen3.8 27B @ ModelRun"
+role = "fast"
+backend = "openrouter"
+model = "qwen/qwen3.8-27b"
+provider = "modelrun/fp4"
+reasoning = "none"
+mmmu_pro = 69.9
+
+[[candidate]]
+name = "Qwen3.8 27B @ Wafer"
+role = "fast"
+backend = "openrouter"
+model = "qwen/qwen3.8-27b"
+provider = "wafer/fp8"
+reasoning = "none"
+mmmu_pro = 69.9
+
+[[candidate]]
+name = "DeepSeek V4.1 Flash @ Prime Intellect"
+role = "fast"
+backend = "openrouter"
+model = "deepseek/deepseek-v4.1-flash-1017"
+provider = "primeintellect"
+reasoning = "none"
+mmmu_pro = 69.2
+
+[[candidate]]
+name = "Qwen3.6 35B A3B @ CoreWeave"
+role = "fast"
+backend = "openrouter"
+model = "qwen/qwen3.6-35b-a3b"
+provider = "coreweave/fp8"
+reasoning = "none"
+mmmu_pro = 71.0
+
+[[candidate]]
+name = "GPT-6 Luna (Medium) @ Google Vertex"
+role = "slow"
+backend = "openrouter"
+model = "openai/gpt-6-luna"
+provider = "google-vertex/global"
+reasoning = "medium"
+mmmu_pro = 77.9
+
+[[candidate]]
+name = "GPT-6 Luna (Low) @ Amazon Bedrock"
+role = "slow"
+backend = "openrouter"
+model = "openai/gpt-6-luna"
+provider = "amazon-bedrock/global"
+reasoning = "low"
+mmmu_pro = 76.0

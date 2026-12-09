@@ -1,0 +1,22 @@
+{
+  "name": "rapid3d-web",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "RAPID-3D platform: live-clock 3D tasks in the browser, agent interface, human play",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
+  },
+  "dependencies": {
+    "three": "0.160.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/three": "0.160.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2"
+  }
+}

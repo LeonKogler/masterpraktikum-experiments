@@ -1,0 +1,52 @@
+{
+  "kind": "single",
+  "messages": [
+    {
+      "role": "system",
+      "content": "You play a 3D game in first person. You see the game only through the images you are given, and you act by pressing keys and turning the view.\n\nTask: Walk onto the green field on the floor.\n\nControls. You act by sending a list of at most 4 actions. They run one after another:\n- [\"<keys>\", ms]: hold the keys for ms milliseconds, then release them. Keys pressed together are joined with \"+\", e.g. [\"w+d\", 300].\n- [\"turn\", yaw, pitch]: turn the view at once, by yaw and pitch in degrees. Negative yaw turns left, positive yaw turns right; positive pitch looks up, negative pitch looks down. The view stops at 90 degrees up or down.\n- [\"wait\", ms]: press nothing for ms milliseconds.\nKeys in this game:\n- w: move forward\n- s: move backward\n- a: move left\n- d: move right\nExample list: [[\"turn\", -30, 0], [\"w\", 400], [\"wait\", 200]]\n\nHow your turns work: you get the newest image and think. While you think you press nothing, but the game keeps running. Then your actions run one after another, and the next image is taken when they have finished. So the next image comes about your thinking time plus the length of your actions after this one.\n\nEach turn you get the newest image and the images of your last two turns, oldest first. Every image is labelled with its age in milliseconds; 0 is the newest. The older images also say how long you thought after them and which actions then ran. You also get your memory: a short note you wrote yourself, empty at the start.\n\nAnswer with one JSON object and nothing else:\n{\"actions\": [...], \"memory\": null}\n\"actions\" is your action list. \"memory\" is null to keep your note, or a new text that replaces it.\nExample answer: {\"actions\": [[\"w\", 400]], \"memory\": null}\n"
+    },
+    {
+      "role": "user",
+      "content": [
+        {
+          "type": "text",
+          "text": "Image 1 of 3, 1750 ms old. Then you thought for 650 ms, pressing nothing, and [[\"turn\", 13, 4], [\"w\", 200]] ran for 200 ms."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_07.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 2 of 3, 900 ms old. Then you thought for 700 ms, pressing nothing, and [[\"turn\", -32, -5], [\"w\", 200]] ran for 200 ms."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_08.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Image 3 of 3, 0 ms old (newest). Your last answer took 700 ms, so expect your actions to start about 700 ms after this image."
+        },
+        {
+          "type": "image_url",
+          "image_url": {
+            "url": "frames/test_room/frame_09.png"
+          }
+        },
+        {
+          "type": "text",
+          "text": "Your memory: (empty)"
+        },
+        {
+          "type": "text",
+          "text": "Answer now with the JSON object."
+        }
+      ]
+    }
+  ]
+}
