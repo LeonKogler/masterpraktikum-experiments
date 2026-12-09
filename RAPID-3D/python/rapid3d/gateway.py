@@ -1,9 +1,12 @@
 """The gateway: the Python side of the platform interface.
 
-One aiohttp server does three things:
-  /            serves the built web app (web/dist), so humans can play and the agent page loads
-  /ws          the WebSocket the agent page (#/agent) connects to
-  /api/results human-baseline logs posted by the play view, written to runs/human/
+One aiohttp server does four things:
+  /             serves the built web app (web/dist), so humans can play and the agent page loads
+  /ws           the WebSocket the agent page (#/agent) connects to
+  /api/results  human-baseline logs posted by the play view, written to runs/human/
+  /api/agents, /api/batches
+                the agents in rapid3d/agents/ and batches of their episodes, started and
+                watched from the web app (batch.py)
 
 An agent is an async function `agent(page, info)` that uses the four methods of `Page`:
 
@@ -80,29 +83,34 @@ class Page:
         self.ws = ws
         self.hello = hello
         self.runs = runs
+        self.page_id = str(hello.get("page_id") or id(self))
         self.run_dir: Path | None = None
         self.end: dict | None = None
+        self.busy = False                 # an episode or batch is running on this page
         self._ids = itertools.count(1)
         self._pending: dict[int, asyncio.Future] = {}
         self._ended = asyncio.Event()
 
     # ---- the agent's four methods -------------------------------------------------------
-    async def reset(self, task: str, seed: int, speed: float = 1, meta: dict | None = None) -> dict:
+    async def reset(self, task: str, seed: int, speed: float = 1, meta: dict | None = None,
+                    run_dir: Path | None = None) -> dict:
         """Start a new episode (aborting a running one); the world starts running at once.
         Returns the task info (id, title, sentence, keys, time_limit_s), seed, speed, tick_hz,
-        frame size and the start tick."""
-        stamp = time.strftime("%Y%m%d-%H%M%S")
-        run_dir = self.runs / "agent" / f"{stamp}_{task}_seed{seed}"
-        n = 2
-        while run_dir.exists():
-            run_dir = self.runs / "agent" / f"{stamp}_{task}_seed{seed}_{n}"
-            n += 1
+        frame size and the start tick. The episode is stored in run_dir (default
+        runs/agent/<time>_<task>_seed<k>/)."""
+        if run_dir is None:
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            run_dir = self.runs / "agent" / f"{stamp}_{task}_seed{seed}"
+            n = 2
+            while run_dir.exists():
+                run_dir = self.runs / "agent" / f"{stamp}_{task}_seed{seed}_{n}"
+                n += 1
         info = await self._request("reset", task=task, seed=seed, speed=speed, meta=meta or {})
         # the end of an episode this reset aborted arrives before this answer, so clear it now
         self.end = None
         self._ended.clear()
-        run_dir.mkdir(parents=True)
-        (run_dir / "frames").mkdir()
+        run_dir.mkdir(parents=True, exist_ok=True)
+        (run_dir / "frames").mkdir(exist_ok=True)
         (run_dir / "reset.json").write_text(json.dumps({**info, "meta": meta or {}}, indent=1))
         self.run_dir = run_dir
         return info
@@ -177,7 +185,7 @@ Agent = Callable[[Page, dict], Awaitable[None]]
 
 
 async def run_episode(page: Page, agent: Agent, task: str, seed: int, speed: float = 1,
-                      meta: dict | None = None) -> dict:
+                      meta: dict | None = None, run_dir: Path | None = None) -> dict:
     """Run one episode: reset, then `await agent(page, info)` until the episode ends.
 
     - When the episode ends (success or time limit), the agent is cancelled wherever it is,
@@ -187,7 +195,8 @@ async def run_episode(page: Page, agent: Agent, task: str, seed: int, speed: flo
       raised here.
     Returns {reason, tick, time_ms, success, deaths}; the run folder is page.run_dir.
     """
-    info = await page.reset(task, seed=seed, speed=speed, meta=meta)
+    info = await page.reset(task, seed=seed, speed=speed, meta=meta, run_dir=run_dir)
+    page.busy = True
     agent_task = asyncio.create_task(agent(page, info))
     end_task = asyncio.create_task(page.wait_end())
     try:
@@ -211,6 +220,7 @@ async def run_episode(page: Page, agent: Agent, task: str, seed: int, speed: flo
                 await page.act([])
         return await end_task
     finally:
+        page.busy = False
         for t in (agent_task, end_task):
             t.cancel()
 
@@ -220,11 +230,19 @@ class Gateway:
         self.host, self.port = host, port
         self.web_dist, self.runs = web_dist, runs
         self._pages: asyncio.Queue[Page] = asyncio.Queue()
+        self.pages: dict[str, Page] = {}             # connected agent pages by page_id
+        self.batches: dict[str, asyncio.Task] = {}   # running batches by id
         self._runner: web.AppRunner | None = None
         self._sockets: set[web.WebSocketResponse] = set()
         self.app = web.Application(client_max_size=64 * 2**20)
         self.app.router.add_get("/ws", self._ws)
         self.app.router.add_post("/api/results", self._results)
+        self.app.router.add_get("/api/agents", self._agents)
+        self.app.router.add_get("/api/batches", self._batches)
+        self.app.router.add_post("/api/batches", self._start_batch)
+        self.app.router.add_get("/api/batches/{id}", self._batch)
+        self.app.router.add_post("/api/batches/{id}/stop", self._stop_batch)
+        self.app.router.add_get("/api/batches/{id}/files/{path:.+}", self._batch_file)
         self.app.router.add_get("/", self._index)
         if (web_dist / "assets").is_dir():
             self.app.router.add_static("/assets", web_dist / "assets")
@@ -242,7 +260,13 @@ class Gateway:
         await self._runner.setup()
         await web.TCPSite(self._runner, self.host, self.port).start()
 
+    @property
+    def batch_root(self) -> Path:
+        return self.runs / "agent"
+
     async def stop(self) -> None:
+        for t in list(self.batches.values()):
+            t.cancel()
         for ws in list(self._sockets):
             await ws.close()
         if self._runner:
@@ -280,12 +304,15 @@ class Gateway:
                     if msg.get("event") != "hello":
                         continue
                     page = Page(ws, self.runs, msg)
+                    self.pages[page.page_id] = page
                     await self._pages.put(page)
                     continue
                 await page._on_message(msg)
         finally:
             self._sockets.discard(ws)
             if page:
+                if self.pages.get(page.page_id) is page:
+                    del self.pages[page.page_id]
                 page._closed()
         return ws
 
@@ -299,3 +326,69 @@ class Gateway:
         path = folder / f"{time.strftime('%Y%m%d-%H%M%S')}_seed{seed}.json"
         path.write_text(json.dumps(body))
         return web.json_response({"path": str(path.relative_to(self.runs.parent))})
+
+    # ---- agents and batches -------------------------------------------------------------------
+    async def _agents(self, _req: web.Request) -> web.Response:
+        from .agents import discover
+        return web.json_response([a.public() for a in discover().values()])
+
+    async def _batches(self, _req: web.Request) -> web.Response:
+        from .batch import list_batches
+        return web.json_response(list_batches(self.batch_root, set(self.batches)))
+
+    def _batch_dir(self, batch_id: str) -> Path | None:
+        d = self.batch_root / batch_id
+        return d if SAFE.match(batch_id) and (d / "batch.json").exists() else None
+
+    async def _batch(self, req: web.Request) -> web.Response:
+        d = self._batch_dir(req.match_info["id"])
+        if d is None:
+            return web.json_response({"error": "no such batch"}, status=404)
+        b = json.loads((d / "batch.json").read_text())
+        if b.get("status") == "running" and b["id"] not in self.batches:
+            b["status"] = "interrupted"          # the server was restarted while it ran
+        return web.json_response(b)
+
+    async def _batch_file(self, req: web.Request) -> web.StreamResponse:
+        d = self._batch_dir(req.match_info["id"])
+        f = (d / req.match_info["path"]).resolve() if d else None
+        if f is None or not f.is_relative_to(d.resolve()) or not f.is_file():
+            return web.json_response({"error": "no such file"}, status=404)
+        return web.FileResponse(f)
+
+    async def _start_batch(self, req: web.Request) -> web.Response:
+        from .batch import new_batch_dir, run_batch
+        body = await req.json()
+        agent, task = str(body.get("agent", "")), str(body.get("task", ""))
+        runs, seed, speed = body.get("runs"), body.get("seed", 1), body.get("speed", 1)
+        if not SAFE.match(agent) or not SAFE.match(task):
+            return web.json_response({"error": "agent and task must be [A-Za-z0-9_.-]"}, status=400)
+        if not (isinstance(runs, int) and 1 <= runs <= 1000 and isinstance(seed, int)
+                and isinstance(speed, (int, float)) and speed > 0):
+            return web.json_response({"error": "runs must be 1-1000, seed an integer, speed > 0"}, status=400)
+        page = self.pages.get(str(body.get("page_id")))
+        if page is None:
+            return web.json_response({"error": "this agent page is not connected to the gateway"}, status=409)
+        if task not in page.hello.get("tasks", []):
+            return web.json_response({"error": f"unknown task {task}"}, status=400)
+        if page.busy or any(getattr(t, "page_id", None) == page.page_id for t in self.batches.values()):
+            return web.json_response({"error": "this page is already running a batch"}, status=409)
+        from .agents import discover
+        found = discover().get(agent)
+        if found is None or found.play is None:
+            return web.json_response({"error": f"agent {agent} " + (f"cannot be loaded: {found.error}" if found else "not found")}, status=400)
+        folder = new_batch_dir(self.batch_root, agent, task)
+        t = asyncio.create_task(run_batch(page, agent, task, runs, seed, folder, speed=speed))
+        t.page_id = page.page_id  # type: ignore[attr-defined]
+        self.batches[folder.name] = t
+        t.add_done_callback(lambda _t, k=folder.name: self.batches.pop(k, None))
+        return web.json_response({"id": folder.name})
+
+    async def _stop_batch(self, req: web.Request) -> web.Response:
+        t = self.batches.get(req.match_info["id"])
+        if t is None:
+            return web.json_response({"error": "batch is not running"}, status=404)
+        t.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await t
+        return web.json_response({"stopped": True})

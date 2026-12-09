@@ -1,26 +1,26 @@
-"""Serve the web app for human players and save their results.
+"""Serve the web app: human play, agent runs and their results.
 
     uv run python -m rapid3d.serve            # then open http://127.0.0.1:8780/
 
-Human results land in runs/human/<participant>/<task>/. Agent pages that connect are only
-listed here; agents run their own gateway (see demo_agent.py).
+Human results land in runs/human/<participant>/<task>/. Agents (rapid3d/agents/) are started
+from the agent view (#/agent); their batches land in runs/agent/ and are shown at #/results.
 """
 
 from __future__ import annotations
 
 import argparse
-import errno
 import asyncio
+import errno
 
 from .gateway import Gateway
 
 
 async def main(port: int) -> None:
     async with Gateway(port=port) as gw:
-        print(f"RAPID-3D on {gw.url}  (human play; results -> {gw.runs / 'human'})", flush=True)
+        print(f"RAPID-3D on {gw.url}  (agents: {gw.agent_url})", flush=True)
         while True:
             page = await gw.page()
-            print(f"agent page connected (platform {page.hello.get('platform_version')}); nothing drives it here", flush=True)
+            print(f"agent page connected ({page.page_id})", flush=True)
 
 
 if __name__ == "__main__":

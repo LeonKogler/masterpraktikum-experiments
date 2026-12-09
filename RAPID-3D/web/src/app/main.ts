@@ -1,7 +1,9 @@
-// RAPID-3D web app. Three views, chosen by the URL hash:
+// RAPID-3D web app. Views, chosen by the URL hash:
 //   #/                       task list for human players (with settings and past results)
 //   #/play/<task>?seed=<n>   play one episode as a human
-//   #/agent                  agent mode: connect to the Python gateway and let it drive
+//   #/agent                  agent mode: this tab runs the world for an agent; pick an agent,
+//                            a task and N runs and start a batch
+//   #/results                all agent batches; #/results/<id> one batch with its episodes
 
 import "./style.css";
 import { LiveClock } from "../platform/clock.ts";
@@ -11,6 +13,7 @@ import { FrameRenderer } from "../platform/renderer.ts";
 import { AgentSession } from "../platform/session.ts";
 import { type TaskSpec } from "../platform/task.ts";
 import { TASKS } from "../tasks/index.ts";
+import { type Batch, type BatchStatus, batchFile, getBatch, listAgents, listBatches, percent, seconds, startBatch, stopBatch } from "./agent_runs.ts";
 import { HumanInput } from "./human_input.ts";
 import { downloadJson, loadSettings, nextSeed, resultsFor, saveSettings, storeResult } from "./results.ts";
 
@@ -107,6 +110,7 @@ function listView(): void {
       h("label", {}, showClock, " Show time left while playing (agents do not see it)"),
       h("label", {}, "Mouse: degrees per pixel ", mouse),
       h("a", { href: "#/agent" }, "Agent mode →"),
+      h("a", { href: "#/results" }, "Agent results →"),
     ),
     ...(sections.length ? sections : [h("p", {}, "No tasks found in src/tasks/.")]),
   );
@@ -213,16 +217,101 @@ function agentView(): void {
   const params = new URLSearchParams(location.hash.split("?")[1] ?? "");
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const url = params.get("gateway") ?? `${proto}://${location.host}/ws`;
+  const pageId = globalThis.crypto?.randomUUID?.() ?? `page-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const renderer = new FrameRenderer();
   const status = h("pre", { class: "status" }, `connecting to ${url} …`);
   const lastActs = h("pre", { class: "status" });
+
+  // run form
+  const agentSel = h("select", {}) as HTMLSelectElement;
+  const taskSel = h("select", {}, ...[...TASKS.values()].map((t) => h("option", { value: t.id }, `${t.title} (${t.id})`))) as HTMLSelectElement;
+  const runs = h("input", { type: "number", min: "1", max: "1000", step: "1", value: "5" }) as HTMLInputElement;
+  const seed = h("input", { type: "number", min: "0", step: "1", value: "1" }) as HTMLInputElement;
+  const startBtn = h("button", {}, "Start") as HTMLButtonElement;
+  const stopBtn = h("button", { class: "secondary" }, "Stop") as HTMLButtonElement;
+  stopBtn.disabled = true;
+  const agentInfo = h("p", { class: "meta" });
+  const progress = h("p", { class: "progress" });
+  let descriptions = new Map<string, string>();
+  const showAgent = () => (agentInfo.textContent = descriptions.get(agentSel.value) ?? "");
+  agentSel.addEventListener("change", showAgent);
+
+  listAgents()
+    .then((list) => {
+      descriptions = new Map(list.map((a) => [a.name, a.error ? `cannot be loaded: ${a.error}` : a.description]));
+      agentSel.replaceChildren(...list.map((a) => {
+        const o = h("option", { value: a.name }, a.name) as HTMLOptionElement;
+        o.disabled = !!a.error;
+        return o;
+      }));
+      const first = list.find((a) => !a.error);
+      if (first) agentSel.value = first.name;
+      showAgent();
+    })
+    .catch((e) => (agentInfo.textContent = `Could not load the agent list: ${String(e.message ?? e)}. Is the gateway running (uv run python -m rapid3d.serve)?`));
+
+  let batchId: string | null = null;
+  let poll: ReturnType<typeof setInterval> | null = null;
+  const watch = (id: string) => {
+    batchId = id;
+    startBtn.disabled = true;
+    stopBtn.disabled = false;
+    const tick = async () => {
+      try {
+        const b = await getBatch(id);
+        const cur = b.current ? ` · now run ${b.current.run} (seed ${b.current.seed})` : "";
+        progress.replaceChildren(
+          `${b.agent} on ${b.task}: ${b.episodes.length}/${b.runs} done${cur} · ${b.summary.successes} solved · ${b.status}`,
+          b.error ? ` · ${b.error}` : "",
+          "  ",
+          h("a", { href: `#/results/${id}` }, "results →"),
+        );
+        if (b.status !== "running") {
+          if (poll) clearInterval(poll);
+          poll = null;
+          batchId = null;
+          startBtn.disabled = false;
+          stopBtn.disabled = true;
+        }
+      } catch (e) {
+        progress.textContent = `lost track of the batch: ${String((e as Error).message)}`;
+      }
+    };
+    void tick();
+    poll = setInterval(tick, 1000);
+  };
+  startBtn.addEventListener("click", async () => {
+    progress.textContent = "starting …";
+    try {
+      const { id } = await startBatch({ page_id: pageId, agent: agentSel.value, task: taskSel.value, runs: Number(runs.value), seed: Number(seed.value) });
+      watch(id);
+    } catch (e) {
+      progress.textContent = `could not start: ${String((e as Error).message)}`;
+    }
+  });
+  stopBtn.addEventListener("click", async () => {
+    if (batchId) await stopBatch(batchId).catch(() => undefined);
+  });
+
   app.replaceChildren(
-    h("p", {}, h("a", { href: "#/" }, "← Tasks")),
+    h("p", {}, h("a", { href: "#/" }, "← Tasks"), "  ", h("a", { href: "#/results" }, "Agent results →")),
     h("h2", {}, "Agent mode"),
+    h(
+      "section",
+      { class: "settings" },
+      h("label", {}, "Agent ", agentSel),
+      h("label", {}, "Task ", taskSel),
+      h("label", {}, "Runs ", runs),
+      h("label", {}, "First seed ", seed),
+      startBtn,
+      stopBtn,
+    ),
+    agentInfo,
+    progress,
     h("div", { class: "view" }, renderer.canvas),
     status,
     lastActs,
-    h("p", { class: "meta" }, `Frames are ${FRAME_WIDTH}×${FRAME_HEIGHT}. Keep this tab visible: browsers slow down hidden tabs, and the platform then logs lag.`),
+    h("p", { class: "meta" }, `Run k uses seed first seed + k − 1. Frames are ${FRAME_WIDTH}×${FRAME_HEIGHT}. This tab runs the world: keep it open and visible while a batch runs (hidden tabs are slowed down and the platform logs lag; closing the tab ends the batch).`),
   );
 
   let ws: WebSocket | null = null;
@@ -243,11 +332,12 @@ function agentView(): void {
   const connect = () => {
     ws = new WebSocket(url);
     session = new AgentSession(TASKS, {
+      pageId,
       capture: (world) => renderer.capturePng(world),
       send: (msg) => ws?.readyState === WebSocket.OPEN && ws.send(JSON.stringify(msg)),
     });
     ws.onopen = () => {
-      status.textContent = `connected to ${url}, waiting for reset`;
+      status.textContent = `connected to ${url}, waiting for an episode`;
       session?.hello();
     };
     ws.onmessage = (e) => {
@@ -270,10 +360,126 @@ function agentView(): void {
   cleanup = () => {
     closed = true;
     if (retry) clearTimeout(retry);
+    if (poll) clearInterval(poll);
     session?.stop();
     ws?.close();
     cancelAnimationFrame(raf);
     renderer.dispose();
+  };
+}
+
+// ---- agent results -------------------------------------------------------------------------
+const STATUS_LABEL: Record<BatchStatus, string> = {
+  running: "running",
+  done: "done",
+  stopped: "stopped",
+  failed: "failed",
+  interrupted: "interrupted (server restarted)",
+};
+
+function td(...c: Child[]): HTMLElement {
+  return h("td", {}, ...c);
+}
+
+function resultsView(): void {
+  const body = h("tbody", {});
+  const note = h("p", { class: "meta" });
+  const load = async () => {
+    try {
+      const list = await listBatches();
+      note.textContent = list.length ? "" : "No batches yet. Start one in agent mode.";
+      body.replaceChildren(...list.map((b) => h(
+        "tr",
+        {},
+        td(h("a", { href: `#/results/${b.id}` }, b.started)),
+        td(b.agent),
+        td(b.task),
+        td(`${b.episodes.length}/${b.runs}`),
+        td(h("span", { class: `state ${b.status}` }, STATUS_LABEL[b.status] ?? b.status)),
+        td(`${b.summary.successes}/${b.summary.episodes}`, " ", h("span", { class: "meta" }, percent(b.summary.success_rate))),
+        td(seconds(b.summary.mean_time_to_success_ms)),
+        td(b.summary.mean_deaths == null ? "–" : b.summary.mean_deaths.toFixed(1)),
+      )));
+    } catch (e) {
+      note.textContent = `Could not load the batches: ${String((e as Error).message)}. Is the gateway running?`;
+    }
+  };
+  void load();
+  const timer = setInterval(load, 3000);
+  app.replaceChildren(
+    h("p", {}, h("a", { href: "#/" }, "← Tasks"), "  ", h("a", { href: "#/agent" }, "Agent mode →")),
+    h("h2", {}, "Agent results"),
+    note,
+    h("table", { class: "results" },
+      h("thead", {}, h("tr", {}, ...["Started", "Agent", "Task", "Episodes", "Status", "Solved", "Mean time to success", "Mean deaths"].map((x) => h("th", {}, x)))),
+      body),
+    h("p", { class: "meta" }, "Batches are stored in runs/agent/<id>/batch.json. Time to success counts solved episodes only; aborted episodes (stopped batches) are not counted."),
+  );
+  cleanup = () => clearInterval(timer);
+}
+
+function batchView(id: string): void {
+  const head = h("div", {});
+  const body = h("tbody", {});
+  let timer: ReturnType<typeof setInterval> | null = null;
+  const render1 = (b: Batch) => {
+    const stop = b.status === "running"
+      ? h("button", { class: "secondary", onclick: () => void stopBatch(id).then(load) }, "Stop")
+      : null;
+    const parts: Child[] = [
+      h("h2", {}, `${b.agent} on ${b.task}`),
+      h("p", {}, b.description),
+      h("p", { class: "meta" },
+        `Seeds ${b.seed}–${b.seed + b.runs - 1} · speed ${b.speed} · started ${b.started}` + (b.finished ? ` · finished ${b.finished}` : "") + ` · id ${b.id}`),
+      h("div", { class: "row" },
+        h("span", { class: `state ${b.status}` }, STATUS_LABEL[b.status] ?? b.status),
+        b.current ? h("span", {}, `now run ${b.current.run} (seed ${b.current.seed})`) : null,
+        stop),
+      b.error ? h("p", { class: "error" }, b.error) : null,
+      h("p", {},
+        `Solved ${b.summary.successes} of ${b.summary.episodes} (${percent(b.summary.success_rate)}) · ` +
+        `time to success: mean ${seconds(b.summary.mean_time_to_success_ms)}, median ${seconds(b.summary.median_time_to_success_ms)} · ` +
+        `mean deaths ${b.summary.mean_deaths == null ? "–" : b.summary.mean_deaths.toFixed(1)}`),
+    ];
+    head.replaceChildren(...parts.filter((x): x is Node | string => !!x));
+    body.replaceChildren(...b.episodes.map((e) => h(
+      "tr",
+      {},
+      td(String(e.run)),
+      td(String(e.seed)),
+      td(h("span", { class: `state ${e.success ? "done" : e.reason === "aborted" ? "failed" : "stopped"}` }, e.reason.replace("_", " "))),
+      td(seconds(e.time_ms)),
+      td(String(e.deaths)),
+      td(String(e.acts)),
+      td(String(e.frames)),
+      td(String(e.agent_events)),
+      td(e.lag_events ? h("span", { class: "error" }, String(e.lag_events)) : "0"),
+      td(h("a", { href: batchFile(id, `${e.dir}/log.json`), download: `${id}_${e.dir}_log.json` }, "log")),
+    )));
+    if (b.status !== "running" && timer) {
+      clearInterval(timer);
+      timer = null;
+    }
+  };
+  const load = async () => {
+    try {
+      render1(await getBatch(id));
+    } catch (e) {
+      head.replaceChildren(h("p", {}, `Could not load batch ${id}: ${String((e as Error).message)}`));
+    }
+  };
+  void load();
+  timer = setInterval(load, 1000);
+  app.replaceChildren(
+    h("p", {}, h("a", { href: "#/results" }, "← Agent results")),
+    head,
+    h("table", { class: "results" },
+      h("thead", {}, h("tr", {}, ...["Run", "Seed", "Result", "Time", "Deaths", "Acts", "Frames", "Agent events", "Lag", ""].map((x) => h("th", {}, x)))),
+      body),
+    h("p", { class: "meta" }, "Acts: calls of page.act. Frames: calls of page.observe. Agent events: page.log calls (e.g. model calls). Lag: times the browser fell more than 1 s behind; episodes with lag ran slower than real time for a moment."),
+  );
+  cleanup = () => {
+    if (timer) clearInterval(timer);
   };
 }
 
@@ -286,6 +492,8 @@ function render(): void {
   const q = new URLSearchParams(query ?? "");
   if (parts[0] === "play" && parts[1]) playView(parts[1], Math.max(1, Number.parseInt(q.get("seed") ?? "1", 10) || 1));
   else if (parts[0] === "agent") agentView();
+  else if (parts[0] === "results" && parts[1]) batchView(decodeURIComponent(parts[1]));
+  else if (parts[0] === "results") resultsView();
   else listView();
 }
 

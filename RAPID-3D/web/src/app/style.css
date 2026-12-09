@@ -38,3 +38,16 @@ kbd { background: #33322e; border: 1px solid var(--line); border-bottom-width: 2
 .clock { font-variant-numeric: tabular-nums; }
 .hint { color: var(--muted); font-size: 13px; }
 .status { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; max-width: 1152px; white-space: pre-wrap; font: 13px ui-monospace, monospace; }
+select { background: #111; color: var(--text); border: 1px solid var(--line); border-radius: 4px; padding: 4px 6px; font: inherit; }
+button.secondary { background: #3a3935; }
+button:disabled { opacity: 0.45; cursor: default; filter: none; }
+.settings select { max-width: 260px; }
+.progress { min-height: 1.4em; }
+.error { color: #f08a8d; }
+table.results { border-collapse: collapse; width: 100%; max-width: 1152px; font-size: 14px; }
+table.results th { text-align: left; color: var(--muted); font-weight: 500; border-bottom: 1px solid var(--line); padding: 6px 10px 6px 0; }
+table.results td { border-bottom: 1px solid #2b2a27; padding: 6px 10px 6px 0; font-variant-numeric: tabular-nums; }
+.state { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #33322e; color: var(--muted); white-space: nowrap; }
+.state.running { background: #1d3550; color: #9cc6ef; }
+.state.done { background: #1d3a26; color: #8fd6a3; }
+.state.failed, .state.interrupted { background: #4a1f20; color: #f0a0a2; }

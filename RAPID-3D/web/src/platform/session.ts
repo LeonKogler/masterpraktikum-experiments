@@ -12,7 +12,8 @@
 //                                               uses it, when an agent crashes
 // A request for an episode that has ended is answered {ok: false, ended: true}.
 // Pushed events (page -> gateway), without "id":
-//   {event: "hello", platform_version, tasks}
+//   {event: "hello", page_id, platform_version, tasks}   page_id names this tab, so the web app
+//                                               can ask the gateway to run a batch on it
 //   {event: "episode_end", end, log}            the whole log of the episode
 //
 // Frames are tagged with their tick and game time; the harness turns those into ages.
@@ -37,6 +38,8 @@ export interface SessionHooks {
   onEpisode?(episode: Episode | null): void;
   /** Clock for wall time; performance.now by default. */
   now?: () => number;
+  /** Id of this page, sent in hello. */
+  pageId?: string;
 }
 
 const isNum = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -56,7 +59,7 @@ export class AgentSession {
   }
 
   hello(): void {
-    this.hooks.send({ event: "hello", platform_version: PLATFORM_VERSION, tasks: [...this.tasks.keys()] });
+    this.hooks.send({ event: "hello", page_id: this.hooks.pageId ?? null, platform_version: PLATFORM_VERSION, tasks: [...this.tasks.keys()] });
   }
 
   /** Handle one message from the gateway. */

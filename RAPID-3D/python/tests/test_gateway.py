@@ -42,9 +42,9 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
             self.proc.kill()
         shutil.rmtree(self.tmp)
 
-    def replay_ok(self, run_dir: Path) -> None:
-        r = subprocess.run([NODE, "scripts/replay.ts", str(run_dir / "log.json")], cwd=WEB,
-                           capture_output=True, text=True)
+    async def replay_ok(self, run_dir: Path) -> None:
+        r = await asyncio.to_thread(subprocess.run, [NODE, "scripts/replay.ts", str(run_dir / "log.json")],
+                                    cwd=WEB, capture_output=True, text=True)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertTrue(json.loads(r.stdout)["same"])
 
@@ -90,7 +90,7 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
         first_input = next(e for e in log if e["type"] == "input" and e["keys"])
         self.assertEqual((first_input["tick"], first_input["yaw"]), (applies, 75))
         self.assertEqual(sorted(x.name.split("_")[0] for x in (p.run_dir / "frames").iterdir()), ["00000", "00001"])
-        self.replay_ok(p.run_dir)
+        await self.replay_ok(p.run_dir)
 
     async def test_run_episode_stops_the_agent_on_success(self):
         cancelled = asyncio.Event()
@@ -107,7 +107,7 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(end["reason"], "success")
         self.assertTrue(cancelled.is_set())
         self.assertTrue((self.page.run_dir / "end.json").exists())
-        self.replay_ok(self.page.run_dir)
+        await self.replay_ok(self.page.run_dir)
 
     async def test_run_episode_after_early_return_and_with_action_lists(self):
         async def agent(page, info):
@@ -130,6 +130,64 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(run_episode(self.page, agent, "test_room", seed=1), 10)
         self.assertEqual(self.page.end["reason"], "aborted")
         self.assertTrue((self.page.run_dir / "log.json").exists())
+
+    async def wait_batch(self, http, bid: str, timeout: float = 20) -> dict:
+        async def poll():
+            while True:
+                async with http.get(f"{self.gw.url}api/batches/{bid}") as r:
+                    b = await r.json()
+                if b["status"] != "running":
+                    return b
+                await asyncio.sleep(0.1)
+        return await asyncio.wait_for(poll(), timeout)
+
+    async def test_batch_from_the_web_api(self):
+        import aiohttp
+        start = {"page_id": self.page.page_id, "agent": "random_agent", "task": "test_room", "runs": 2, "seed": 4,
+                 "speed": 30}
+        async with aiohttp.ClientSession() as http:
+            async with http.get(f"{self.gw.url}api/agents") as r:
+                self.assertIn("random_agent", [a["name"] for a in await r.json()])
+            for bad, status in (({"agent": "nope"}, 400), ({"task": "nope"}, 400), ({"page_id": "nope"}, 409),
+                                ({"runs": 0}, 400)):
+                async with http.post(f"{self.gw.url}api/batches", json={**start, **bad}) as r:
+                    self.assertEqual(r.status, status, bad)
+            async with http.post(f"{self.gw.url}api/batches", json=start) as r:
+                self.assertEqual(r.status, 200)
+                bid = (await r.json())["id"]
+            async with http.post(f"{self.gw.url}api/batches", json=start) as r:
+                self.assertEqual(r.status, 409, "one batch per page at a time")
+            b = await self.wait_batch(http, bid)
+            self.assertEqual(b["status"], "done", b["error"])
+            self.assertEqual([(e["run"], e["seed"]) for e in b["episodes"]], [(1, 4), (2, 5)])
+            for e in b["episodes"]:
+                self.assertIn(e["reason"], ("success", "time_limit"))
+                self.assertGreater(e["acts"], 0)
+            self.assertEqual(b["summary"]["episodes"], 2)
+            async with http.get(f"{self.gw.url}api/batches") as r:
+                self.assertEqual([x["id"] for x in await r.json()], [bid])
+            async with http.get(f"{self.gw.url}api/batches/{bid}/files/{b['episodes'][0]['dir']}/log.json") as r:
+                log = await r.json()
+                self.assertEqual(log[0]["agent"], "random_agent")
+            async with http.get(f"{self.gw.url}api/batches/{bid}/files/../../x") as r:
+                self.assertEqual(r.status, 404)
+        await self.replay_ok(self.tmp / "agent" / bid / b["episodes"][1]["dir"])
+
+    async def test_stop_a_batch(self):
+        import aiohttp
+        start = {"page_id": self.page.page_id, "agent": "random_agent", "task": "test_room", "runs": 5, "seed": 1}
+        async with aiohttp.ClientSession() as http:
+            async with http.post(f"{self.gw.url}api/batches", json=start) as r:
+                bid = (await r.json())["id"]
+            await asyncio.sleep(0.5)
+            async with http.post(f"{self.gw.url}api/batches/{bid}/stop") as r:
+                self.assertEqual(r.status, 200)
+            b = await self.wait_batch(http, bid, timeout=5)
+        self.assertEqual(b["status"], "stopped")
+        self.assertEqual(b["episodes"], [])
+        self.assertFalse(self.page.busy)
+        await asyncio.wait_for(self.page.wait_end(), 5)
+        self.assertEqual(self.page.end["reason"], "aborted")
 
     async def test_human_results_endpoint(self):
         import aiohttp

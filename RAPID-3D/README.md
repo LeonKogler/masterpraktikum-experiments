@@ -18,9 +18,11 @@ uv run python -m rapid3d.serve                   # http://127.0.0.1:8780/
 
 - **Human play:** open http://127.0.0.1:8780/, enter a participant id, pick a task and a seed,
   press Play. Each finished episode is saved to `runs/human/<participant>/<task>/`.
-- **Agent:** `uv run python -m rapid3d.demo_agent`, then open http://127.0.0.1:8780/#/agent.
-  The demo agent replays E0's recorded thinking times and action lists in the sequential
-  mode, then idles until the time limit (30 s). Logs and frames go to `runs/agent/<time>_<task>_seed<k>/`.
+- **Agents:** open http://127.0.0.1:8780/#/agent, pick an agent, a task, the number of runs N
+  and the first seed, press Start. This tab runs the world, so keep it open and visible.
+  Results are at http://127.0.0.1:8780/#/results and in `runs/agent/<time>_<agent>_<task>/`.
+  Without the form: `uv run python -m rapid3d.run random_agent --task test_room --runs 5`
+  (own gateway on :8781; open the URL it prints).
 - **Development:** `npm run dev` in `web/` serves the app with live reload on :5173 and
   forwards `/api` and `/ws` to a gateway on :8780.
 
@@ -33,9 +35,11 @@ uv run python -m rapid3d.serve                   # http://127.0.0.1:8780/
 | `web/src/app/` | the web app: task list, human play, agent mode |
 | `web/test/` | Node tests (`npm test`) |
 | `web/scripts/replay.ts` | replays a logged episode and checks that it ends in the same state |
-| `python/rapid3d/gateway.py` | the gateway that agents use: `Page` (the four methods) and `run_episode` |
+| `python/rapid3d/gateway.py` | the gateway: `Page` (the four methods), `run_episode`, the HTTP API of the web app |
+| `python/rapid3d/agents/` | the agents, one file each, found automatically (`random_agent.py`) |
+| `python/rapid3d/batch.py` | batches: one agent, one task, N runs; `batch.json` with results |
+| `python/rapid3d/serve.py`, `run.py` | start the server for the web app; run a batch from the command line |
 | `python/rapid3d/actions.py` | agent-side helpers for E0-style action lists: check, model-answer parser, `run_actions` |
-| `python/rapid3d/demo_agent.py` | scripted agent that uses every part of the interface |
 | `runs/` | output (not versioned) |
 
 ## How the platform works
@@ -62,8 +66,8 @@ async def agent(page, info):
         keys, yaw = my_policy(frame.png)          # e.g. a model call; the world keeps running
         await page.act(keys, yaw=yaw)
 
-async with Gateway() as gw:
-    page = await gw.page()                        # waits for the browser tab at #/agent
+async with Gateway() as gw:                       # what the web app's Start button does,
+    page = await gw.page()                        # once per run (batch.py)
     end = await run_episode(page, agent, "test_room", seed=1)
 ```
 
@@ -77,6 +81,23 @@ async with Gateway() as gw:
   carry ticks; turning them into ages in ms for the prompt is the agent's job.
 - What an agent does between calls is up to it: how often it looks, how far it plans, how long
   a press lasts. The platform sets no limit on any of that.
+
+**Adding an agent.** Put a file in `python/rapid3d/agents/`; its name is the agent's name.
+It needs a one-line `DESCRIPTION` and `async def play(page, info)` (the `agent` above).
+`info` also holds `run` and `runs` (the episode's number in the batch). The agent list is read
+again for every batch, so new or changed agents need no server restart; a file that does not
+load is listed with its error. `play` runs inside the server's event loop: use async clients
+for model calls, or wrap blocking ones in `await asyncio.to_thread(...)`.
+
+`random_agent.py` turns by a random angle (up to ±90°), then holds one or two random keys for
+200 to 5000 ms, again and again. Its random numbers come from the episode's seed.
+
+**Batches and results.** A batch plays one task N times with the seeds seed … seed+N−1.
+`runs/agent/<time>_<agent>_<task>/batch.json` holds the settings, one entry per episode
+(result, time, deaths, number of acts, frames, agent events and lag events) and a summary
+(success rate, mean and median time to success, mean deaths); each episode has its own folder
+with frames, `log.json` and `end.json`. Stopping a batch aborts the running episode. The
+results view lists all batches and shows the episodes of each, with their logs.
 
 **E0-style action lists** are an agent-side helper (`rapid3d/actions.py`), not part of the platform:
 
@@ -129,14 +150,14 @@ async with Gateway() as gw:
 
 ```bash
 cd web && npm run typecheck && npm test          # held input, episodes, replay, E0 equivalence
-cd python && uv run python -m unittest -v        # action lists, answer parser, gateway end to end
+cd python && uv run python -m unittest -v        # action lists, answer parser, agents, gateway and batches end to end
 ```
 
 - `web/test/e0_equivalence.test.ts` replays the E0 recording (its action lists expanded to ticks
   by the same rules as `run_actions`) through the test room. It checks that all 60 frames are at the recorded tick, position and view.
 - `python/tests/test_gateway.py` runs the real gateway against the real platform code in Node
-  (`web/scripts/headless_page.ts`, without WebGL: every frame is a 1×1 PNG). It also replays the saved log.
-- The WebGL drawing and the human controls are only tested by hand in a browser.
+  (`web/scripts/headless_page.ts`, without WebGL: every frame is a 1×1 PNG). It also replays the saved logs and runs batches of the random agent through the HTTP API.
+- The WebGL drawing, the human controls and the web app's views are only tested by hand in a browser.
 
 ## Open decisions
 
