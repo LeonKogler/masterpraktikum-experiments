@@ -4,12 +4,16 @@
 //
 // Event types written by the platform:
 //   episode_start  task, seed, mode, speed, platform version, frame size, tick rate
-//   input          keys held from this tick on, and the turn applied in this tick
-//                  (written only when the keys change or a turn happens)
+//   input          keys held from this tick on, the turn applied in this tick and the press
+//                  keys pressed in it (written only when the keys change, a turn happens or
+//                  a press key is pressed)
 //   act            an agent's act: keys, turn, the tick it arrived in and the tick it applies
 //   frame          a frame was sent to the agent (frame id, tick)
 //   state          ground-truth task state, every 60 ticks
 //   death          the task restarted from its seed; the clock kept running
+//   hit            the player touched a hazard and went back to its last respawn point
+//                  (hazard, section, ...; hits so far)
+//   milestone      milestone k was reached for the first time
 //   lag            the browser fell behind the wall clock by more than one second
 //   agent          an event the agent harness asked to log (e.g. a model call)
 //   episode_end    reason (success | time_limit | aborted), final state

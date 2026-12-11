@@ -1,12 +1,27 @@
 // A first-person walker that tasks can reuse: w/s forward/back, a/d sideways, turns in
 // degrees. Movement is kinematic and deterministic; collision is left to the task through
 // a `limit` callback (e.g. clamp to the room).
+//
+// Jumping and falling (stepVertical) are optional: a task that never calls it keeps the
+// player on the floor at height 0, as the E0 test room does.
+// - A jump starts when the jump key is pressed (TickInput.pressed) while the player stands
+//   on something. A press in the air is kept for JUMP_BUFFER_TICKS and jumps on landing, so
+//   an action list of two jumps in a row works even if the second press comes a few ticks
+//   before the landing.
+// - Vertical speed and height are stepped once per tick (semi-implicit Euler); with the
+//   defaults the jump peaks at about 1.0 m and lasts about 0.92 s. Moving with the keys works
+//   in the air as on the ground.
+// - The player stands if the ground under its centre point is at its feet; it falls when
+//   the ground drops away (it walked off an edge, or a platform moved away).
 
 import { TICK_HZ } from "./constants.ts";
 import { type TickInput } from "./input.ts";
 import { type CameraPose } from "./task.ts";
 
 const DEG = Math.PI / 180;
+export const JUMP_BUFFER_TICKS = 9;
+/** Heights within this of the ground count as standing on it (float noise). */
+const EPS = 1e-6;
 
 export interface PlayerOptions {
   x: number;
@@ -18,6 +33,10 @@ export interface PlayerOptions {
   speed?: number;
   /** m, for the task's collision */
   radius?: number;
+  /** m/s upwards at the start of a jump */
+  jumpSpeed?: number;
+  /** m/s^2 */
+  gravity?: number;
 }
 
 export class Player {
@@ -28,6 +47,15 @@ export class Player {
   eyeHeight: number;
   speed: number;
   radius: number;
+  /** Height of the feet; 0 is the floor. */
+  y = 0;
+  /** Vertical speed, m/s. */
+  vy = 0;
+  grounded = true;
+  /** Ticks a jump press is still waiting for the landing. */
+  jumpBuffer = 0;
+  jumpSpeed: number;
+  gravity: number;
 
   constructor(o: PlayerOptions) {
     this.x = o.x;
@@ -37,6 +65,49 @@ export class Player {
     this.eyeHeight = o.eyeHeight ?? 1.6;
     this.speed = o.speed ?? 2.0;
     this.radius = o.radius ?? 0.3;
+    this.jumpSpeed = o.jumpSpeed ?? 4.5;
+    this.gravity = o.gravity ?? 9.81;
+  }
+
+  /** An independent copy (for planners that try inputs on a copy of the world). */
+  clone(): Player {
+    const p = new Player({ x: this.x, z: this.z, yaw: this.yaw, pitch: this.pitch, eyeHeight: this.eyeHeight, speed: this.speed, radius: this.radius, jumpSpeed: this.jumpSpeed, gravity: this.gravity });
+    p.y = this.y;
+    p.vy = this.vy;
+    p.grounded = this.grounded;
+    p.jumpBuffer = this.jumpBuffer;
+    return p;
+  }
+
+  /** One tick of jumping and falling, after step(). `jump`: the jump key was pressed in
+   *  this tick. `groundAt(x, z)`: height of the ground under that point. */
+  stepVertical(jump: boolean, groundAt: (x: number, z: number) => number): void {
+    if (jump) this.jumpBuffer = JUMP_BUFFER_TICKS;
+    const g = groundAt(this.x, this.z);
+    if (this.grounded) {
+      if (g < this.y - EPS) {
+        this.grounded = false;          // walked off an edge, or the support moved away
+        this.vy = 0;
+      } else {
+        this.y = g;
+      }
+    }
+    if (this.grounded && this.jumpBuffer > 0) {
+      this.grounded = false;
+      this.vy = this.jumpSpeed;
+      this.jumpBuffer = 0;
+    }
+    if (!this.grounded) {
+      const before = this.y;
+      this.vy -= this.gravity / TICK_HZ;
+      this.y += this.vy / TICK_HZ;
+      if (this.vy <= 0 && this.y <= g && before >= g - EPS) {
+        this.y = g;
+        this.vy = 0;
+        this.grounded = true;
+      }
+    }
+    if (this.jumpBuffer > 0) this.jumpBuffer -= 1;
   }
 
   /** Apply the tick's turn, then walk with the held keys for one tick.
@@ -65,6 +136,6 @@ export class Player {
   }
 
   pose(): CameraPose {
-    return { x: this.x, y: this.eyeHeight, z: this.z, yaw: this.yaw, pitch: this.pitch };
+    return { x: this.x, y: this.y + this.eyeHeight, z: this.z, yaw: this.yaw, pitch: this.pitch };
   }
 }

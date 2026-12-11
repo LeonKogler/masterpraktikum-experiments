@@ -19,7 +19,7 @@ class LoggedInputs implements InputSource {
     const e = this.byTick.get(tick);
     if (!e) return { keys: this.keys, yaw: 0, pitch: 0 };
     this.keys = new Set(e.keys as string[]);
-    return { keys: this.keys, yaw: e.yaw as number, pitch: e.pitch as number };
+    return { keys: this.keys, yaw: e.yaw as number, pitch: e.pitch as number, pressed: new Set((e.pressed as string[] | undefined) ?? []) };
   }
 }
 

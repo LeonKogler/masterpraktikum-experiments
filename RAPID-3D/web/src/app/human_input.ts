@@ -27,6 +27,7 @@ const ARROWS = new Set(["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"]);
 
 export class HumanInput implements InputSource {
   private held = new Set<string>();
+  private pressed = new Set<string>();
   private arrows = new Set<string>();
   private yaw = 0;
   private pitch = 0;
@@ -50,9 +51,10 @@ export class HumanInput implements InputSource {
     if (this.arrows.has("ArrowRight")) this.yaw += rate;
     if (this.arrows.has("ArrowUp")) this.pitch += rate;
     if (this.arrows.has("ArrowDown")) this.pitch -= rate;
-    const out: TickInput = { keys: new Set(this.held), yaw: this.yaw, pitch: this.pitch };
+    const out: TickInput = { keys: new Set(this.held), yaw: this.yaw, pitch: this.pitch, pressed: this.pressed };
     this.yaw = 0;
     this.pitch = 0;
+    this.pressed = new Set();
     return out;
   }
 
@@ -80,6 +82,7 @@ export class HumanInput implements InputSource {
     const k = keyName(e.code);
     if (k && this.keys.has(k)) {
       this.held.add(k);
+      if (!e.repeat) this.pressed.add(k);   // a key-down presses once; auto-repeat does not
       e.preventDefault();
     }
   };
@@ -98,6 +101,7 @@ export class HumanInput implements InputSource {
 
   private releaseAll = (): void => {
     this.held.clear();
+    this.pressed.clear();
     this.arrows.clear();
   };
 }

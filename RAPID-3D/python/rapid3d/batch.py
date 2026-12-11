@@ -18,10 +18,12 @@ from .gateway import Page, run_episode
 
 
 def summarize(episodes: list[dict]) -> dict:
-    """Success rate, time to success, deaths over the finished episodes."""
+    """Success rate, time to success, progress (share of milestones), hits and deaths over the
+    finished episodes. Progress is None for tasks without milestones."""
     done = [e for e in episodes if e.get("reason") in ("success", "time_limit")]
     wins = [e for e in done if e["success"]]
     times = sorted(e["time_ms"] for e in wins)
+    progress = [e["progress"] for e in done if e.get("progress") is not None]
     return {
         "episodes": len(done),
         "successes": len(wins),
@@ -29,6 +31,8 @@ def summarize(episodes: list[dict]) -> dict:
         "mean_time_to_success_ms": round(sum(times) / len(times)) if times else None,
         "median_time_to_success_ms": times[len(times) // 2] if times else None,
         "mean_deaths": sum(e["deaths"] for e in done) / len(done) if done else None,
+        "mean_hits": sum(e.get("hits", 0) for e in done) / len(done) if done else None,
+        "mean_progress": sum(progress) / len(progress) if progress else None,
     }
 
 

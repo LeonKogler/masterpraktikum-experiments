@@ -5,8 +5,24 @@ browser in which the world never pauses. This folder holds the platform: the liv
 agent interface (a Python gateway), and a web app in which humans can play the same tasks for
 the human baseline.
 
-There are no benchmark tasks yet. The only task is the E0 test room (`test_room`), listed
-under "Platform tests".
+**Tasks.** The five reflex tasks exist (design and pilot numbers: `docs/reflex_tasks.md`); the
+planning and combined tasks don't yet. The E0 test room (`test_room`) is listed under "Platform tests".
+
+| Task | Hazard (section 1 → section 4 gets harder) | Jump needed |
+|---|---|---|
+| `r1_sliders` | blocks slide from wall to wall; 1 slow row → 2 faster rows | no |
+| `r2_ferry` | a pit with a red bottom; a platform shuttles over it; its waits get shorter and its speed higher | no |
+| `r3_barrels` | barrels roll out of the end wall behind the goal and down the whole corridor in 3 lanes, at random times and lanes; fastest near the goal | dodge or jump |
+| `r4_gates` | red doors open a 1.2 m doorway every 2.5 s, for 1.6 s → 0.8 s | no |
+| `r5_sweeper` | arms 0.4 m high turn around a post; 2 arms → 4 faster arms | yes |
+
+All five share one course (`web/src/tasks/common/course.ts`) and one rule:
+- **The task:** the sentence is *"Walk onto the green field without touching anything red."* The keys are w/a/s/d and `space` (jump: once per action or key press that holds it).
+- **Layout:** safe zones alternate with the 4 hazard sections; the last zone is green.
+- **A hit:** touching red puts the player back in the last zone reached. Movement is ignored and no hit counts for 0.5 s, the clock keeps running, and the milestones stay. The zones are safe, except in R3.
+- **Milestones:** milestone k is reached when the player first enters zone k; milestone 4 is success.
+- **Progress** = milestones reached / 4.
+- **The seed** only changes the hazards' phases.
 
 ## Quick start
 
@@ -165,6 +181,8 @@ one episode (`#/results/<batch>/<run>`, `web/src/app/episode_view.ts`):
 - every frame sent;
 - the agent's own events;
 - the task state every 60 ticks, and deaths;
+- hits (`hit`: hazard, section) and milestones (`milestone`: k), for tasks that have them;
+- the press keys (jump) pressed in a tick, in the `input` event's `pressed`;
 - the end.
 
 **Replay (R5).** A logged episode can be re-simulated from its inputs:
@@ -178,15 +196,18 @@ one episode (`#/results/<batch>/<run>`, `web/src/app/episode_view.ts`):
    - `description`: shown to human players in the list; it must not give away rules the agent has to find out;
    - `keys`: key → meaning, as the prompt lists them;
    - `timeLimitS`;
+   - optional `milestones` (their number; the end then has `progress`) and `pressKeys` (keys that act once per press, e.g. `space` = jump);
    - `create(seed)`: returns a `TaskWorld`.
 2. The `TaskWorld` holds a three.js `scene` and implements:
    - `step(input, tick)`: one tick; apply the input's turn, then move;
    - `camera()`: the first-person pose;
    - `outcome()`: `running`, `success` or `death` (a death restarts the task from its seed while the clock runs on);
-   - `state()`: the ground truth for the log, never shown to the agent.
+   - `state()`: the ground truth for the log, never shown to the agent;
+   - optional `events()`: hits and milestones since the last tick, which the episode counts and logs.
 3. Take all randomness from `new Rng(seed)`, never from `Math.random()`, and keep `step`
    free of wall-clock time. Then the same seed with the same inputs gives the same episode.
-   `Player` gives a ready first-person walker (w/a/s/d, 2 m/s).
+   `Player` gives a ready first-person walker (w/a/s/d, 2 m/s; `stepVertical` adds jumping and falling).
+   A course with a new kind of hazard section takes one `courseTask({...})` call (see the reflex tasks).
 4. Rebuild (`npm run build`). The task appears in the list and in agent mode, and
    `node scripts/replay.ts` can replay its logs.
 
@@ -195,7 +216,7 @@ one episode (`#/results/<batch>/<run>`, `web/src/app/episode_view.ts`):
 ## Tests
 
 ```bash
-cd web && npm run typecheck && npm test          # held input, episodes, replay, E0 equivalence
+cd web && npm run typecheck && npm test          # held input, episodes, replay, E0 equivalence, reflex tasks
 cd python && uv run python -m unittest -v        # action lists, answer parser, agents, gateway and batches end to end
 ```
 
@@ -203,6 +224,10 @@ cd python && uv run python -m unittest -v        # action lists, answer parser, 
   by the same rules as `run_actions`) through the test room. It checks that all 60 frames are at the recorded tick, position and view.
 - `python/tests/test_gateway.py` runs the real gateway against the real platform code in Node
   (`web/scripts/headless_page.ts`, without WebGL: every frame is a 1×1 PNG). It also replays the saved logs and runs batches of the random agent through the HTTP API.
+- `web/test/reflex.test.ts` checks jumping, hits, respawn and milestones. It also checks solvability (R2):
+  a scripted solver that reads the true state (`web/test/course_solver.ts`) solves every reflex task on
+  seeds 1–5 without a hit, and the episodes replay exactly; an idle agent gets nothing; a random agent solves
+  at most 2 of 40 seeds (6 of 40 on R1, the known weak spot: `docs/reflex_tasks.md`).
 - The WebGL drawing, the human controls and the web app's views are only tested by hand in a browser.
 
 ## Open decisions

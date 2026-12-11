@@ -68,6 +68,10 @@ svg.timeline .turn { fill: #e8e7e3; }
 svg.timeline .frame { stroke: #e8e7e3; stroke-width: 1.5; }
 svg.timeline .lag { fill: #e5484d; }
 svg.timeline .death { stroke: #e5484d; stroke-width: 2; stroke-dasharray: 4 3; }
+svg.timeline .milestone { stroke: #2f9e44; stroke-width: 2; }
+svg.timeline .milestone-label { fill: #2f9e44; font-weight: 600; }
+.sw.hit { background: #e5484d; }
+.sw.milestone { background: #2f9e44; }
 svg.timeline .cursor { stroke: #f5d90a; stroke-width: 2; pointer-events: none; }
 .legend { font-size: 12px; color: var(--muted); }
 .sw { display: inline-block; width: 12px; height: 10px; border-radius: 2px; vertical-align: middle; margin-left: 6px; }

@@ -17,6 +17,9 @@ export interface BatchEpisode {
   time_ms: number;
   success: boolean;
   deaths: number;
+  /** Not in batches from before the reflex tasks. */
+  hits?: number;
+  progress?: number | null;
   frames: number;
   acts: number;
   agent_events: number;
@@ -30,6 +33,8 @@ export interface BatchSummary {
   mean_time_to_success_ms: number | null;
   median_time_to_success_ms: number | null;
   mean_deaths: number | null;
+  mean_hits?: number | null;
+  mean_progress?: number | null;
 }
 
 export type BatchStatus = "running" | "done" | "stopped" | "failed" | "interrupted";

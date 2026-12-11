@@ -184,7 +184,8 @@ function playView(taskId: string, seed: number): void {
     overlay.replaceChildren(
       h("div", { class: "card" },
         h("h2", {}, end.success ? "Solved" : end.reason === "time_limit" ? "Time is up" : "Ended"),
-        h("p", {}, `${(end.time_ms / 1000).toFixed(2)} s · ${end.deaths} deaths · seed ${seed}`),
+        h("p", {}, `${(end.time_ms / 1000).toFixed(2)} s · ` +
+          (end.milestones_total ? `${end.milestones} of ${end.milestones_total} milestones · ${end.hits} hits` : `${end.deaths} deaths`) + ` · seed ${seed}`),
         h("p", { class: "meta" }, summary.stored_as ? `Saved to ${summary.stored_as}` : "No gateway running: the log was not saved on disk. Download it below."),
         h("div", { class: "row" },
           h("button", { onclick: () => { location.hash = `#/play/${task.id}?seed=${again}&t=${Date.now()}`; } }, `Next seed (${again})`),
@@ -318,7 +319,7 @@ function agentView(): void {
     const ep = session?.episode;
     if (!ep) return;
     renderer.render(ep.world);
-    status.textContent = `connected to ${url}\nepisode: ${ep.task.id} seed ${ep.seed} · tick ${ep.tick} · ${(ep.timeMs / 1000).toFixed(1)} s · deaths ${ep.deaths}${ep.end ? ` · ended: ${ep.end.reason}` : ""}`;
+    status.textContent = `connected to ${url}\nepisode: ${ep.task.id} seed ${ep.seed} · tick ${ep.tick} · ${(ep.timeMs / 1000).toFixed(1)} s · ${ep.task.milestones ? `milestones ${ep.milestones}/${ep.task.milestones} · hits ${ep.hits}` : `deaths ${ep.deaths}`}${ep.end ? ` · ended: ${ep.end.reason}` : ""}`;
   };
   draw();
 
@@ -390,8 +391,9 @@ function resultsView(): void {
         td(`${b.episodes.length}/${b.runs}`),
         td(h("span", { class: `state ${b.status}` }, STATUS_LABEL[b.status] ?? b.status)),
         td(`${b.summary.successes}/${b.summary.episodes}`, " ", h("span", { class: "meta" }, percent(b.summary.success_rate))),
+        td(b.summary.mean_progress == null ? "–" : percent(b.summary.mean_progress)),
         td(seconds(b.summary.mean_time_to_success_ms)),
-        td(b.summary.mean_deaths == null ? "–" : b.summary.mean_deaths.toFixed(1)),
+        td(b.summary.mean_hits == null ? "–" : b.summary.mean_hits.toFixed(1)),
       )));
     } catch (e) {
       note.textContent = `Could not load the batches: ${String((e as Error).message)}. Is the gateway running?`;
@@ -404,7 +406,7 @@ function resultsView(): void {
     h("h2", {}, "Agent results"),
     note,
     h("table", { class: "results" },
-      h("thead", {}, h("tr", {}, ...["Started", "Agent", "Task", "Episodes", "Status", "Solved", "Mean time to success", "Mean deaths"].map((x) => h("th", {}, x)))),
+      h("thead", {}, h("tr", {}, ...["Started", "Agent", "Task", "Episodes", "Status", "Solved", "Mean progress", "Mean time to success", "Mean hits"].map((x) => h("th", {}, x)))),
       body),
     h("p", { class: "meta" }, "Batches are stored in runs/agent/<id>/batch.json. Time to success counts solved episodes only; aborted episodes (stopped batches) are not counted."),
   );
@@ -432,7 +434,8 @@ function batchView(id: string): void {
       h("p", {},
         `Solved ${b.summary.successes} of ${b.summary.episodes} (${percent(b.summary.success_rate)}) · ` +
         `time to success: mean ${seconds(b.summary.mean_time_to_success_ms)}, median ${seconds(b.summary.median_time_to_success_ms)} · ` +
-        `mean deaths ${b.summary.mean_deaths == null ? "–" : b.summary.mean_deaths.toFixed(1)}`),
+        `mean progress ${b.summary.mean_progress == null ? "–" : percent(b.summary.mean_progress)} · ` +
+        `mean hits ${b.summary.mean_hits == null ? "–" : b.summary.mean_hits.toFixed(1)}`),
     ];
     head.replaceChildren(...parts.filter((x): x is Node | string => !!x));
     body.replaceChildren(...b.episodes.map((e) => h(
@@ -442,7 +445,8 @@ function batchView(id: string): void {
       td(String(e.seed)),
       td(h("span", { class: `state ${e.success ? "done" : e.reason === "aborted" ? "failed" : "stopped"}` }, e.reason.replace("_", " "))),
       td(seconds(e.time_ms)),
-      td(String(e.deaths)),
+      td(e.progress == null ? "–" : percent(e.progress)),
+      td(String(e.hits ?? "–")),
       td(String(e.acts)),
       td(String(e.frames)),
       td(String(e.agent_events)),
@@ -467,7 +471,7 @@ function batchView(id: string): void {
     h("p", {}, h("a", { href: "#/results" }, "← Agent results")),
     head,
     h("table", { class: "results" },
-      h("thead", {}, h("tr", {}, ...["Run", "Seed", "Result", "Time", "Deaths", "Acts", "Frames", "Agent events", "Lag", ""].map((x) => h("th", {}, x)))),
+      h("thead", {}, h("tr", {}, ...["Run", "Seed", "Result", "Time", "Progress", "Hits", "Acts", "Frames", "Agent events", "Lag", ""].map((x) => h("th", {}, x)))),
       body),
     h("p", { class: "meta" }, "Acts: calls of page.act. Frames: calls of page.observe. Agent events: page.log calls (e.g. model calls). Lag: times the browser fell more than 1 s behind; episodes with lag ran slower than real time for a moment."),
   );

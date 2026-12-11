@@ -93,6 +93,9 @@ export function parseEpisode(events: Ev[]) {
     turns,
     lags: events.filter((e) => e.type === "lag").map((e) => e.tick),
     deaths: events.filter((e) => e.type === "death").map((e) => e.tick),
+    hits: events.filter((e) => e.type === "hit").map((e) => ({ tick: e.tick, hazard: String(e.hazard), section: e.section as number | undefined })),
+    milestones: events.filter((e) => e.type === "milestone").map((e) => ({ tick: e.tick, k: e.k as number })),
+    milestonesTotal: (events.find((e) => e.type === "episode_start")?.milestones_total as number | undefined) ?? 0,
     acts: events.filter((e) => e.type === "act"),
   };
 }

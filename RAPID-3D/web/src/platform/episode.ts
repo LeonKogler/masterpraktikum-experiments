@@ -1,6 +1,8 @@
 // An episode: one agent (or player) plays one task with one seed, from reset until success
 // or the time limit. After a death the task restarts from its seed while the clock keeps
-// running (proposal, "Terms").
+// running (proposal, "Terms"). Tasks with respawn points report hits instead: the world puts
+// the player back itself and keeps its progress; the episode counts and logs the hits and
+// the milestones reached.
 //
 // This class only simulates, tick by tick; it knows nothing about wall-clock time or
 // rendering. LiveClock (clock.ts) drives it in real time; replay.ts drives it from a log.
@@ -29,6 +31,12 @@ export interface EpisodeEnd {
   time_ms: number;
   success: boolean;
   deaths: number;
+  hits: number;
+  /** Milestones reached and the task's number of milestones (0 if it has none). */
+  milestones: number;
+  milestones_total: number;
+  /** milestones / milestones_total, or null for a task without milestones. */
+  progress: number | null;
 }
 
 const STATE_EVERY = TICK_HZ;
@@ -41,12 +49,16 @@ export class Episode {
   world: TaskWorld;
   tick = 0;
   deaths = 0;
+  hits = 0;
+  milestones = 0;
   end: EpisodeEnd | null = null;
   onDeath: ((tick: number) => void) | null = null;
+  onHit: ((tick: number) => void) | null = null;
   onEnd: ((end: EpisodeEnd) => void) | null = null;
 
   private input: InputSource;
   private lastKeys: ReadonlySet<string> = new Set();
+  private readonly pressKeys: ReadonlySet<string>;
 
   constructor(opts: EpisodeOptions, input: InputSource, log: EventLog = new EventLog()) {
     this.task = opts.task;
@@ -54,6 +66,7 @@ export class Episode {
     this.input = input;
     this.log = log;
     this.limitTicks = Math.round(opts.task.timeLimitS * TICK_HZ);
+    this.pressKeys = new Set(opts.task.pressKeys ?? []);
     this.world = opts.task.create(opts.seed);
     this.log.push(0, "episode_start", {
       task: opts.task.id,
@@ -67,6 +80,7 @@ export class Episode {
       platform_version: PLATFORM_VERSION,
       sentence: opts.task.sentence,
       keys: opts.task.keys,
+      milestones_total: opts.task.milestones ?? 0,
       ...opts.meta,
     });
     this.log.push(0, "state", { state: this.world.state() });
@@ -81,14 +95,26 @@ export class Episode {
   step(): void {
     if (this.end) return;
     const t = this.tick + 1;
-    const input = this.input.next(t);
-    if (input.yaw !== 0 || input.pitch !== 0 || !sameKeys(input.keys, this.lastKeys)) {
+    const raw = this.input.next(t);
+    const pressed = new Set([...(raw.pressed ?? [])].filter((k) => this.pressKeys.has(k)));
+    const input = { keys: raw.keys, yaw: raw.yaw, pitch: raw.pitch, pressed };
+    if (input.yaw !== 0 || input.pitch !== 0 || pressed.size || !sameKeys(input.keys, this.lastKeys)) {
       const logged: LoggedInput = toLogged(input);
       this.log.push(t, "input", { ...logged });
       this.lastKeys = input.keys;
     }
     this.world.step(input, t);
     this.tick = t;
+    for (const ev of this.world.events?.() ?? []) {
+      if (ev.type === "hit") {
+        this.hits += 1;
+        this.log.push(t, "hit", { ...ev, hits: this.hits });
+        this.onHit?.(t);
+      } else if (ev.type === "milestone") {
+        this.milestones = Math.max(this.milestones, ev.k);
+        this.log.push(t, "milestone", { ...ev });
+      }
+    }
     const outcome = this.world.outcome();
     if (outcome === "success") {
       this.finish("success");
@@ -118,6 +144,10 @@ export class Episode {
       time_ms: msOfTick(this.tick),
       success: reason === "success",
       deaths: this.deaths,
+      hits: this.hits,
+      milestones: this.milestones,
+      milestones_total: this.task.milestones ?? 0,
+      progress: this.task.milestones ? this.milestones / this.task.milestones : null,
     };
     this.log.push(this.tick, "episode_end", { ...this.end, state: this.world.state() });
     this.onEnd?.(this.end);

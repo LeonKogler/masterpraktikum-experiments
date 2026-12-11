@@ -29,6 +29,13 @@ function summary(p: Parsed): HTMLElement {
     ["Result", `${String(p.end?.reason ?? "running").replace("_", " ")} after ${seconds(msOfTick(p.endTick))}`],
     ["Keys held", `${pct(held / total)} of the time`],
   ];
+  if (p.milestonesTotal) {
+    const at = p.milestones.map((m) => `${m.k} at ${sec(m.tick)}`).join(", ");
+    rows.push(["Progress", `${p.milestones.length} of ${p.milestonesTotal} milestones${at ? ` (${at})` : ""}`]);
+    const by = new Map<string, number>();
+    for (const x of p.hits) by.set(x.hazard, (by.get(x.hazard) ?? 0) + 1);
+    rows.push(["Hits", p.hits.length ? `${p.hits.length} (${[...by].map(([k, n]) => `${n} ${k}`).join(", ")})` : "0"]);
+  }
   if (p.calls.length) {
     rows.push(
       ["Thinking (a model call in flight)", `${pct(think / total)} of the time`],
@@ -105,6 +112,11 @@ function timeline(p: Parsed, seek: (tick: number) => void, openCall: (n: number)
   }
   for (const t of p.lags) g.push(s("circle", { cx: x(t), cy: y("Frames") + 11, r: 4, class: "lag" }, s("title", {}, `lag at ${sec(t)}`)));
   for (const t of p.deaths) g.push(s("line", { x1: x(t), x2: x(t), y1: 0, y2: H - 30, class: "death" }, s("title", {}, `death at ${sec(t)}`)));
+  for (const t of p.hits) g.push(s("line", { x1: x(t.tick), x2: x(t.tick), y1: 0, y2: H - 30, class: "death" }, s("title", {}, `hit (${t.hazard}, section ${t.section ?? "?"}) at ${sec(t.tick)}`)));
+  for (const m of p.milestones) {
+    g.push(s("line", { x1: x(m.tick), x2: x(m.tick), y1: 0, y2: H - 30, class: "milestone" }, s("title", {}, `milestone ${m.k} at ${sec(m.tick)}`)));
+    g.push(s("text", { x: x(m.tick) + 3, y: H - 31, class: "small milestone-label" }, `M${m.k}`));
+  }
 
   const cursor = s("line", { x1: L, x2: L, y1: 0, y2: H - 28, class: "cursor" });
   const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "timeline" }, ...g, cursor) as SVGSVGElement;
@@ -125,6 +137,7 @@ function timeline(p: Parsed, seek: (tick: number) => void, openCall: (n: number)
     ...(p.calls.length ? [h("span", { class: "sw think" }), " thinking (frame taken → answer) ", h("span", { class: "sw acting" }), " an answer's actions running ", h("span", { class: "sw invalid" }), " invalid answer  "] : []),
     ...[...colors].flatMap(([k, c]) => [h("span", { class: "sw", style: `background:${c}` }), ` ${k} `]),
     " ▲ turn  | frame sent to the agent",
+    ...(p.milestonesTotal ? [h("span", { class: "sw hit" }), " hit ", h("span", { class: "sw milestone" }), " milestone reached"] : []),
   );
   return { el: h("div", {}, svg, legend), setCursor };
 }
