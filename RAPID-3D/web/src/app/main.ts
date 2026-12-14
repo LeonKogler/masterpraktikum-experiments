@@ -2,9 +2,11 @@
 //   #/                       task list for human players (with settings and past results)
 //   #/play/<task>?seed=<n>   play one episode as a human
 //   #/agent                  agent mode: this tab runs the world for an agent; pick an agent,
-//                            a task and N runs and start a batch
-//   #/results                all agent batches; #/results/<id> one batch with its episodes;
-//                            #/results/<id>/<run> one episode: timeline, replay, prompts
+//                            a task and N runs and start a batch, or start a sweep
+//   #/results                all sweeps and agent batches; #/results/<id> one batch with its
+//                            episodes; #/results/<id>/<run> one episode: timeline, replay, prompts
+//   #/sweeps/<id>            one sweep: progress and the comparison of its batches
+//   #/compare/<id>,<id>,...  comparison of batches picked in the results view
 
 import "./style.css";
 import { LiveClock } from "../platform/clock.ts";
@@ -14,8 +16,9 @@ import { FrameRenderer } from "../platform/renderer.ts";
 import { AgentSession } from "../platform/session.ts";
 import { type TaskSpec } from "../platform/task.ts";
 import { TASKS } from "../tasks/index.ts";
-import { type AgentParam, type Batch, type BatchStatus, type ParamValue, agentLabel, batchFile, getBatch, listAgents, listBatches, percent, seconds, startBatch, stopBatch } from "./agent_runs.ts";
+import { type AgentParam, type Batch, type BatchStatus, type ParamValue, agentLabel, batchFile, getBatch, listAgents, listBatches, listSweeps, percent, seconds, startBatch, stopBatch } from "./agent_runs.ts";
 import { batchStats } from "./batch_stats.ts";
+import { compareView, sweepForm, sweepView } from "./sweeps.ts";
 import { type Child, h } from "./dom.ts";
 import { episodeView } from "./episode_view.ts";
 import { HumanInput } from "./human_input.ts";
@@ -304,6 +307,7 @@ function agentView(): void {
     if (batchId) await stopBatch(batchId).catch(() => undefined);
   });
 
+  const sweep = sweepForm(pageId, [...TASKS.values()].filter((t) => !t.hidden));
   app.replaceChildren(
     h("p", {}, h("a", { href: "#/" }, "← Tasks"), "  ", h("a", { href: "#/results" }, "Agent results →")),
     h("h2", {}, "Agent mode"),
@@ -320,6 +324,7 @@ function agentView(): void {
     paramBox,
     agentInfo,
     progress,
+    sweep.el,
     h("div", { class: "view" }, renderer.canvas),
     status,
     lastActs,
@@ -373,6 +378,7 @@ function agentView(): void {
     closed = true;
     if (retry) clearTimeout(retry);
     if (poll) clearInterval(poll);
+    sweep.dispose();
     session?.stop();
     ws?.close();
     cancelAnimationFrame(raf);
@@ -395,14 +401,48 @@ function td(...c: Child[]): HTMLElement {
 
 function resultsView(): void {
   const body = h("tbody", {});
+  const sweepBody = h("tbody", {});
+  const sweepBox = h("div", {});
   const note = h("p", { class: "meta" });
+  // batches picked for a comparison (kept across reloads of the list)
+  const picked = new Set<string>();
+  const compareBtn = h("button", { class: "secondary" }, "Compare selected") as HTMLButtonElement;
+  const showPicked = () => {
+    compareBtn.disabled = picked.size < 2;
+    compareBtn.textContent = `Compare selected (${picked.size})`;
+  };
+  compareBtn.addEventListener("click", () => (location.hash = `#/compare/${[...picked].map(encodeURIComponent).join(",")}`));
+  showPicked();
+  sweepBox.replaceChildren(h("h3", {}, "Sweeps"), h("table", { class: "results" },
+    h("thead", {}, h("tr", {}, ...["Started", "Agent", "Options", "Tasks", "Batches done", "Status"].map((x) => h("th", {}, x)))),
+    sweepBody));
   const load = async () => {
     try {
-      const list = await listBatches();
+      const [list, sweeps] = await Promise.all([listBatches(), listSweeps().catch(() => [])]);
       note.textContent = list.length ? "" : "No batches yet. Start one in agent mode.";
-      body.replaceChildren(...list.map((b) => h(
+      sweepBox.hidden = sweeps.length === 0;
+      sweepBody.replaceChildren(...sweeps.map((s) => h(
         "tr",
         {},
+        td(h("a", { href: `#/sweeps/${s.id}` }, s.started)),
+        td(s.agent),
+        td(Object.entries(s.grid).map(([k, v]) => `${k} ∈ {${v.join(", ")}}`).join(" · ") || "–"),
+        td(s.tasks.join(", ")),
+        td(`${s.items.filter((i) => i.status === "done").length}/${s.items.length}`),
+        td(h("span", { class: `state ${s.status}` }, STATUS_LABEL[s.status] ?? s.status)),
+      )));
+      body.replaceChildren(...list.map((b) => {
+        const box = h("input", { type: "checkbox" }) as HTMLInputElement;
+        box.checked = picked.has(b.id);
+        box.addEventListener("change", () => {
+          if (box.checked) picked.add(b.id);
+          else picked.delete(b.id);
+          showPicked();
+        });
+        return h(
+        "tr",
+        {},
+        td(box),
         td(h("a", { href: `#/results/${b.id}` }, b.started)),
         td(agentLabel(b)),
         td(b.task),
@@ -412,7 +452,9 @@ function resultsView(): void {
         td(b.summary.mean_progress == null ? "–" : percent(b.summary.mean_progress)),
         td(seconds(b.summary.mean_time_to_success_ms)),
         td(b.summary.mean_hits == null ? "–" : b.summary.mean_hits.toFixed(1)),
-      )));
+        td(b.sweep ? h("a", { href: `#/sweeps/${b.sweep}` }, "sweep") : ""),
+      );
+      }));
     } catch (e) {
       note.textContent = `Could not load the batches: ${String((e as Error).message)}. Is the gateway running?`;
     }
@@ -422,9 +464,12 @@ function resultsView(): void {
   app.replaceChildren(
     h("p", {}, h("a", { href: "#/" }, "← Tasks"), "  ", h("a", { href: "#/agent" }, "Agent mode →")),
     h("h2", {}, "Agent results"),
+    sweepBox,
     note,
+    h("h3", {}, "Batches"),
+    h("div", { class: "row" }, compareBtn, h("span", { class: "meta" }, "tick two or more batches to compare them")),
     h("table", { class: "results" },
-      h("thead", {}, h("tr", {}, ...["Started", "Agent", "Task", "Episodes", "Status", "Solved", "Mean progress", "Mean time to success", "Mean hits"].map((x) => h("th", {}, x)))),
+      h("thead", {}, h("tr", {}, ...["", "Started", "Agent", "Task", "Episodes", "Status", "Solved", "Mean progress", "Mean time to success", "Mean hits", ""].map((x) => h("th", {}, x)))),
       body),
     h("p", { class: "meta" }, "Batches are stored in runs/agent/<id>/batch.json. Time to success counts solved episodes only; aborted episodes (stopped batches) are not counted."),
   );
@@ -515,6 +560,8 @@ function render(): void {
   else if (parts[0] === "results" && parts[1] && parts[2]) cleanup = episodeView(app, decodeURIComponent(parts[1]), decodeURIComponent(parts[2]));
   else if (parts[0] === "results" && parts[1]) batchView(decodeURIComponent(parts[1]));
   else if (parts[0] === "results") resultsView();
+  else if (parts[0] === "sweeps" && parts[1]) cleanup = sweepView(app, decodeURIComponent(parts[1]));
+  else if (parts[0] === "compare" && parts[1]) cleanup = compareView(app, parts[1].split(",").map(decodeURIComponent));
   else listView();
 }
 

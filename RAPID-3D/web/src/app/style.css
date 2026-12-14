@@ -96,3 +96,10 @@ details.call summary { cursor: pointer; font-size: 14px; }
 .settings.params { margin-top: 8px; }
 table.results.stats { margin-bottom: 8px; }
 table.results.stats td:first-child { white-space: nowrap; }
+details.sweep { margin: 12px 0; padding: 8px 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; }
+details.sweep summary { cursor: pointer; }
+details.sweep .settings { margin-top: 10px; border: none; padding: 8px 0; background: none; }
+.sweep-options { display: flex; flex-direction: column; gap: 6px; margin: 6px 0; }
+.sweep-options label { margin-right: 12px; white-space: nowrap; }
+table.results tr.best td { background: rgba(80, 160, 90, 0.15); }
+ol.plan li.current { font-weight: 600; }

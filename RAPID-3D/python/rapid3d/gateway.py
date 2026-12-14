@@ -4,9 +4,10 @@ One aiohttp server does four things:
   /             serves the built web app (web/dist), so humans can play and the agent page loads
   /ws           the WebSocket the agent page (#/agent) connects to
   /api/results  human-baseline logs posted by the play view, written to runs/human/
-  /api/agents, /api/batches
-                the agents in rapid3d/agents/ and batches of their episodes, started and
-                watched from the web app (batch.py)
+  /api/agents, /api/batches, /api/sweeps
+                the agents in rapid3d/agents/, batches of their episodes and sweeps (many
+                batches, every combination of some options), started and watched from the
+                web app (batch.py, sweep.py)
 
 An agent is an async function `agent(page, info)` that uses the four methods of `Page`:
 
@@ -239,6 +240,7 @@ class Gateway:
         self._pages: asyncio.Queue[Page] = asyncio.Queue()
         self.pages: dict[str, Page] = {}             # connected agent pages by page_id
         self.batches: dict[str, asyncio.Task] = {}   # running batches by id
+        self.sweeps: dict[str, asyncio.Task] = {}    # running sweeps by id (task.state: the sweep dict)
         self._runner: web.AppRunner | None = None
         self._sockets: set[web.WebSocketResponse] = set()
         self.app = web.Application(client_max_size=64 * 2**20)
@@ -250,6 +252,10 @@ class Gateway:
         self.app.router.add_get("/api/batches/{id}", self._batch)
         self.app.router.add_post("/api/batches/{id}/stop", self._stop_batch)
         self.app.router.add_get("/api/batches/{id}/files/{path:.+}", self._batch_file)
+        self.app.router.add_get("/api/sweeps", self._sweeps)
+        self.app.router.add_post("/api/sweeps", self._start_sweep)
+        self.app.router.add_get("/api/sweeps/{id}", self._sweep)
+        self.app.router.add_post("/api/sweeps/{id}/stop", self._stop_sweep)
         self.app.router.add_get("/", self._index)
         if (web_dist / "assets").is_dir():
             self.app.router.add_static("/assets", web_dist / "assets")
@@ -271,8 +277,25 @@ class Gateway:
     def batch_root(self) -> Path:
         return self.runs / "agent"
 
+    @property
+    def sweep_root(self) -> Path:
+        return self.runs / "sweeps"
+
+    def running_batches(self) -> set[str]:
+        """Ids of the batches running now: alone or as part of a sweep."""
+        out = set(self.batches)
+        for t in self.sweeps.values():
+            st = getattr(t, "state", {})
+            if st.get("current") is not None:
+                out.add(st["items"][st["current"]]["batch"])
+        return out
+
+    def page_taken(self, page: Page) -> bool:
+        return page.busy or any(getattr(t, "page_id", None) == page.page_id
+                                for t in [*self.batches.values(), *self.sweeps.values()])
+
     async def stop(self) -> None:
-        for t in list(self.batches.values()):
+        for t in [*self.batches.values(), *self.sweeps.values()]:
             t.cancel()
         for ws in list(self._sockets):
             await ws.close()
@@ -341,7 +364,7 @@ class Gateway:
 
     async def _batches(self, _req: web.Request) -> web.Response:
         from .batch import list_batches
-        return web.json_response(list_batches(self.batch_root, set(self.batches)))
+        return web.json_response(list_batches(self.batch_root, self.running_batches()))
 
     def _batch_dir(self, batch_id: str) -> Path | None:
         d = self.batch_root / batch_id
@@ -353,7 +376,7 @@ class Gateway:
             return web.json_response({"error": "no such batch"}, status=404)
         from .batch import needs_refresh, refresh_stats
         b = json.loads((d / "batch.json").read_text())
-        if b.get("status") == "running" and b["id"] not in self.batches:
+        if b.get("status") == "running" and b["id"] not in self.running_batches():
             b["status"] = "interrupted"          # the server was restarted while it ran
         if needs_refresh(b):                     # written before the statistics: compute them once
             b = await asyncio.to_thread(refresh_stats, d, b)
@@ -381,7 +404,7 @@ class Gateway:
             return web.json_response({"error": "this agent page is not connected to the gateway"}, status=409)
         if task not in page.hello.get("tasks", []):
             return web.json_response({"error": f"unknown task {task}"}, status=400)
-        if page.busy or any(getattr(t, "page_id", None) == page.page_id for t in self.batches.values()):
+        if self.page_taken(page):
             return web.json_response({"error": "this page is already running a batch"}, status=409)
         from .agents import discover
         found = discover().get(agent)
@@ -402,6 +425,67 @@ class Gateway:
         t = self.batches.get(req.match_info["id"])
         if t is None:
             return web.json_response({"error": "batch is not running"}, status=404)
+        t.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await t
+        return web.json_response({"stopped": True})
+
+    # ---- sweeps -------------------------------------------------------------------------------
+    async def _sweeps(self, _req: web.Request) -> web.Response:
+        from .sweep import list_sweeps
+        return web.json_response(list_sweeps(self.sweep_root, set(self.sweeps)))
+
+    async def _sweep(self, req: web.Request) -> web.Response:
+        from .sweep import load_sweep
+        sid = req.match_info["id"]
+        d = self.sweep_root / sid
+        if not SAFE.match(sid) or not (d / "sweep.json").exists():
+            return web.json_response({"error": "no such sweep"}, status=404)
+        s = await asyncio.to_thread(load_sweep, d, self.batch_root, set(self.sweeps), self.running_batches())
+        return web.json_response(s)
+
+    async def _start_sweep(self, req: web.Request) -> web.Response:
+        from .agents import discover
+        from .sweep import new_sweep_dir, plan, run_sweep
+        body = await req.json()
+        agent, tasks, grid = str(body.get("agent", "")), body.get("tasks"), body.get("grid") or {}
+        runs, seed, speed = body.get("runs"), body.get("seed", 101), body.get("speed", 1)
+        if not SAFE.match(agent) or not isinstance(tasks, list) or not all(isinstance(t, str) and SAFE.match(t) for t in tasks):
+            return web.json_response({"error": "agent must be a name and tasks a list of task ids"}, status=400)
+        if not isinstance(grid, dict) or not all(isinstance(v, list) for v in grid.values()):
+            return web.json_response({"error": "grid must map option names to lists of values"}, status=400)
+        if not (isinstance(runs, int) and 1 <= runs <= 1000 and isinstance(seed, int)
+                and isinstance(speed, (int, float)) and speed > 0):
+            return web.json_response({"error": "runs must be 1-1000, seed an integer, speed > 0"}, status=400)
+        page = self.pages.get(str(body.get("page_id")))
+        if page is None:
+            return web.json_response({"error": "this agent page is not connected to the gateway"}, status=409)
+        unknown = [t for t in tasks if t not in page.hello.get("tasks", [])]
+        if unknown:
+            return web.json_response({"error": f"unknown task(s) {', '.join(unknown)}"}, status=400)
+        if self.page_taken(page):
+            return web.json_response({"error": "this page is already running a batch or sweep"}, status=409)
+        found = discover().get(agent)
+        if found is None or found.play is None:
+            return web.json_response({"error": f"agent {agent} " + (f"cannot be loaded: {found.error}" if found else "not found")}, status=400)
+        try:
+            items = plan(found, grid, tasks)
+        except ValueError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        folder = new_sweep_dir(self.sweep_root, agent)
+        state: dict = {}
+        t = asyncio.create_task(run_sweep(page, agent, items, runs, seed, folder, self.batch_root,
+                                          speed=speed, grid=grid, state=state))
+        t.page_id = page.page_id  # type: ignore[attr-defined]
+        t.state = state           # type: ignore[attr-defined]
+        self.sweeps[folder.name] = t
+        t.add_done_callback(lambda _t, k=folder.name: self.sweeps.pop(k, None))
+        return web.json_response({"id": folder.name, "items": len(items)})
+
+    async def _stop_sweep(self, req: web.Request) -> web.Response:
+        t = self.sweeps.get(req.match_info["id"])
+        if t is None:
+            return web.json_response({"error": "sweep is not running"}, status=404)
         t.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await t

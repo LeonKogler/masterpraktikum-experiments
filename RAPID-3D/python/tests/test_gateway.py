@@ -228,6 +228,56 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(r.status, 404)
         await self.replay_ok(self.tmp / "agent" / bid / b["episodes"][1]["dir"])
 
+    async def test_sweep_from_the_web_api(self):
+        import aiohttp
+        start = {"page_id": self.page.page_id, "agent": "random_agent", "tasks": ["test_room", "r1_sliders"],
+                 "grid": {}, "runs": 2, "seed": 7, "speed": 30}
+        async with aiohttp.ClientSession() as http:
+            for bad in ({"tasks": ["nope"]}, {"grid": {"frames": [2]}}, {"runs": 0}):
+                async with http.post(f"{self.gw.url}api/sweeps", json={**start, **bad}) as r:
+                    self.assertEqual(r.status, 400, bad)
+            async with http.post(f"{self.gw.url}api/sweeps", json=start) as r:
+                self.assertEqual(r.status, 200)
+                sid = (await r.json())["id"]
+            async with http.post(f"{self.gw.url}api/batches", json={**start, "task": "test_room"}) as r:
+                self.assertEqual(r.status, 409, "the page is busy with the sweep")
+
+            async def poll():
+                while True:
+                    async with http.get(f"{self.gw.url}api/sweeps/{sid}") as r:
+                        s = await r.json()
+                    if s["status"] != "running":
+                        return s
+                    running = [b for b in s["batches"] if b["status"] == "running"]
+                    self.assertLessEqual(len(running), 1)
+                    await asyncio.sleep(0.1)
+            s = await asyncio.wait_for(poll(), 30)
+            self.assertEqual(s["status"], "done", s["error"])
+            self.assertEqual([i["status"] for i in s["items"]], ["done", "done"])
+            self.assertEqual([b["task"] for b in s["batches"]], ["test_room", "r1_sliders"])
+            for b in s["batches"]:
+                self.assertEqual((b["sweep"], b["seed"], len(b["episodes"])), (sid, 7, 2))
+                self.assertEqual(b["summary"]["stats_version"], 1)
+            async with http.get(f"{self.gw.url}api/sweeps") as r:
+                self.assertEqual([x["id"] for x in await r.json()], [sid])
+
+    async def test_stop_a_sweep(self):
+        import aiohttp
+        start = {"page_id": self.page.page_id, "agent": "random_agent", "tasks": ["test_room", "r1_sliders"],
+                 "grid": {}, "runs": 3, "seed": 1, "speed": 1}
+        async with aiohttp.ClientSession() as http:
+            async with http.post(f"{self.gw.url}api/sweeps", json=start) as r:
+                sid = (await r.json())["id"]
+            await asyncio.sleep(0.5)
+            async with http.post(f"{self.gw.url}api/sweeps/{sid}/stop") as r:
+                self.assertEqual(r.status, 200)
+            async with http.get(f"{self.gw.url}api/sweeps/{sid}") as r:
+                s = await r.json()
+        self.assertEqual(s["status"], "stopped")
+        self.assertEqual([i["status"] for i in s["items"]], ["stopped", "waiting"])
+        self.assertEqual(s["batches"][0]["status"], "stopped")
+        self.assertFalse(self.page.busy)
+
     async def test_stop_a_batch(self):
         import aiohttp
         start = {"page_id": self.page.page_id, "agent": "random_agent", "task": "test_room", "runs": 5, "seed": 1}

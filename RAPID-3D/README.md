@@ -57,6 +57,7 @@ uv run python -m rapid3d.serve                   # http://127.0.0.1:8780/
 | `python/rapid3d/vlm/` | shared code of the VLM agents, not part of the benchmark: E0's models, OpenRouter client, prompts (`prompts/`), E0-style action lists (`actions.py`: check, answer parser, `run_actions`), the synchronous loop |
 | `python/rapid3d/batch.py` | batches: one agent (with its options), one task, N runs; `batch.json` with results |
 | `python/rapid3d/stats.py` | the statistics of a batch (per episode from the log, then over the batch) |
+| `python/rapid3d/sweep.py` | sweeps: every combination of an agent's options on several tasks, one batch each, one after the other |
 | `python/rapid3d/serve.py`, `run.py` | start the server for the web app; run a batch from the command line |
 | `runs/` | output (not versioned) |
 
@@ -190,6 +191,42 @@ one episode (`#/results/<batch>/<run>`, `web/src/app/episode_view.ts`):
 - a slider with play button: the episode re-simulated from the log at that tick (`Replayer`
   in `replay.ts`), next to the last frame the agent had got and what it was doing;
 - every model call with its prompt as sent, images included, and the answer.
+
+**Sweeps.** A sweep runs every combination of chosen option values of one agent on several
+tasks, N runs each with the same seeds, as ordinary batches one after the other on one page
+(`python/rapid3d/sweep.py`). Combinations that are the same setting are run once: an agent
+can define `CANONICAL(params)` (fast_agent and slow_agent: with 1 image the spacing does
+not matter, so it is set to "turns"). The order keeps the tasks of a setting together, so a
+stopped sweep leaves whole settings. Start one in agent mode ("Sweep" below the batch form:
+tick the values and tasks; it shows how many settings, episodes and hours at most), or from
+the command line, which starts its own gateway on port 8781 (`--port`) and prints the
+agent-mode URL to open in a browser tab (keep it visible):
+
+```bash
+cd python
+uv run python -m rapid3d.sweep fast_agent --tasks r3_barrels,r4_gates \
+  --grid frames=1,2,4,8 --grid spacing_s=turns,0.25,1,4 --runs 10 --seed 101 --dry-run
+```
+
+`--dry-run` prints the plan (here 13 settings × 2 tasks × 10 runs = 260 episodes, at most
+8.7 h). `runs/sweeps/<time>_<agent>/sweep.json` holds the grid, tasks, runs, seed, status and
+one item per batch (options, task, batch id, status); each batch's `batch.json` names its
+sweep. A failed or stopped batch stops the sweep. `#/sweeps/<id>` shows its progress and
+the comparison of its batches.
+
+**Comparison** (`web/src/app/compare_data.ts`, `compare.ts`): the batches of a sweep, or
+batches ticked in the results view ("Compare selected", `#/compare/<id>,<id>,…`), side by
+side:
+
+- by setting (agent + options), best first: the mean score per task, where the score of an
+  episode is its progress (or 0/1 for success in a task without milestones); the mean over
+  the tasks, each task weighing the same; "vs best": the mean paired difference to the best
+  setting on the same task and seed, in percentage points, with a 95% bootstrap interval
+  (an interval that holds 0 means the two are not told apart by these runs); hits, median
+  latency, images per call and cost per episode;
+- by batch: success rate (Wilson interval), progress (bootstrap interval), hits, time to
+  success, calls, images, latency (median, p90), cost;
+- a CSV with one row per batch (options as columns) for your own analysis.
 
 **E0-style action lists** are an agent-side helper (`rapid3d/vlm/actions.py`), not part of the platform:
 

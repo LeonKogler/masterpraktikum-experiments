@@ -106,6 +106,8 @@ export interface Batch {
   agent: string;
   /** The agent's options for this batch ({} or missing if it has none). */
   params?: Record<string, ParamValue>;
+  /** The sweep it belongs to, if any. */
+  sweep?: string | null;
   milestones_total?: number | null;
   description: string;
   task: string;
@@ -150,3 +152,44 @@ export const agentLabel = (b: Pick<Batch, "agent" | "params">): string => {
 
 export const seconds = (ms: number | null | undefined): string => (ms == null ? "–" : `${(ms / 1000).toFixed(1)} s`);
 export const percent = (x: number | null | undefined): string => (x == null ? "–" : `${Math.round(x * 100)} %`);
+
+// ---- sweeps (python/rapid3d/sweep.py): every combination of some options, on several tasks
+export interface SweepItem {
+  params: Record<string, ParamValue>;
+  task: string;
+  /** The batch id, once started. */
+  batch: string | null;
+  status: "waiting" | BatchStatus;
+}
+
+export interface Sweep {
+  id: string;
+  agent: string;
+  description: string;
+  grid: Record<string, ParamValue[]>;
+  tasks: string[];
+  runs: number;
+  seed: number;
+  speed: number;
+  status: BatchStatus;
+  error: string | null;
+  started: string;
+  finished: string | null;
+  /** Index of the running item. */
+  current: number | null;
+  items: SweepItem[];
+  /** Only from getSweep: the batches of the started items. */
+  batches?: Batch[];
+}
+
+export const listSweeps = () => api<Sweep[]>("/api/sweeps");
+export const getSweep = (id: string) => api<Sweep>(`/api/sweeps/${encodeURIComponent(id)}`);
+export const startSweep = (b: { page_id: string; agent: string; tasks: string[]; grid: Record<string, ParamValue[]>; runs: number; seed: number }) =>
+  api<{ id: string; items: number }>("/api/sweeps", post(b));
+export const stopSweep = (id: string) => api<{ stopped: boolean }>(`/api/sweeps/${encodeURIComponent(id)}/stop`, { method: "POST" });
+
+/** The options only, e.g. "sync, frames 4, spacing_s 0.5" ("–" without options). */
+export const paramsLabel = (p: Record<string, ParamValue> | undefined): string => {
+  const e = Object.entries(p ?? {});
+  return e.length ? e.map(([k, v]) => (k === "mode" ? String(v) : `${k} ${v}`)).join(", ") : "–";
+};

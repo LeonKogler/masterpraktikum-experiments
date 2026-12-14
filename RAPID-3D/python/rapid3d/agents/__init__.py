@@ -10,7 +10,9 @@
 `info` is what page.reset returned (task id, sentence, keys, time limit, seed, speed, frame
 size) plus "run" and "runs" (this episode's number in the batch, and the batch size) and
 "params": the values of the agent's PARAMS chosen for the batch (defaults filled in; {} for
-an agent without PARAMS). The web app shows one select per parameter.
+an agent without PARAMS). The web app shows one select per parameter. An optional
+`CANONICAL(params) -> params` maps settings that behave the same to one of them (e.g. the
+spacing with a single image), so a sweep runs them once.
 `play` needs no code for the end of the episode: it is cancelled on success or at the time
 limit. It runs in the gateway's event loop, so it must not block: use async clients for model
 calls, or `await asyncio.to_thread(...)` around blocking ones.
@@ -38,6 +40,7 @@ class AgentInfo:
     play: Callable[[Any, dict], Awaitable[None]] | None
     error: str | None = None          # why the module cannot be used, if it cannot
     params: list[dict] | None = None  # the module's PARAMS: name, label, choices, default
+    canonical: Callable[[dict], dict] | None = None   # the module's CANONICAL, if any
 
     def public(self) -> dict:
         return {"name": self.name, "description": self.description, "error": self.error,
@@ -84,7 +87,7 @@ def discover() -> dict[str, AgentInfo]:
                 for p in params:
                     if not {"name", "choices", "default"} <= set(p) or p["default"] not in p["choices"]:
                         raise TypeError(f"bad PARAMS entry {p!r}")
-            out[m.name] = AgentInfo(m.name, desc, play, params=params)
+            out[m.name] = AgentInfo(m.name, desc, play, params=params, canonical=getattr(mod, "CANONICAL", None))
         except Exception as e:  # a broken agent file must not break the list
             out[m.name] = AgentInfo(m.name, "", None, f"{type(e).__name__}: {e}")
     return out

@@ -64,17 +64,18 @@ def needs_refresh(batch: dict) -> bool:
 
 
 async def run_batch(page: Page, agent: str, task: str, runs: int, seed: int, folder: Path,
-                    speed: float = 1, params: dict | None = None) -> dict:
+                    speed: float = 1, params: dict | None = None, sweep: str | None = None) -> dict:
     """Run the batch on this page; returns the final batch.json content. Cancelling the task
     that runs it stops the batch (the running episode is aborted, status "stopped").
-    `params`: values for the agent's PARAMS (checked, defaults filled in)."""
+    `params`: values for the agent's PARAMS (checked, defaults filled in). `sweep`: the id of
+    the sweep it belongs to, if any."""
     found = discover().get(agent)
     if found is None or found.play is None:
         raise ValueError(f"agent {agent!r} " + (f"cannot be loaded: {found.error}" if found else "not found"))
     play = found.play
     params = found.check_params(params)
     batch = {
-        "id": folder.name, "agent": agent, "params": params, "description": found.description, "task": task,
+        "id": folder.name, "agent": agent, "params": params, "sweep": sweep, "description": found.description, "task": task,
         "runs": runs, "seed": seed, "speed": speed, "status": "running", "error": None,
         "started": time.strftime("%Y-%m-%d %H:%M:%S"), "finished": None, "current": None,
         "milestones_total": None, "episodes": [], "summary": summarize([]),
@@ -96,7 +97,8 @@ async def run_batch(page: Page, agent: str, task: str, runs: int, seed: int, fol
                 await play(p, {**info, "run": k + 1, "runs": runs, "params": params})
 
             end = await run_episode(page, agent_fn, task, s, speed=speed, run_dir=run_dir,
-                                    meta={"agent": agent, "params": params, "batch": folder.name, "run": k + 1})
+                                    meta={"agent": agent, "params": params, "batch": folder.name, "sweep": sweep,
+                                          "run": k + 1})
             if batch["milestones_total"] is None:
                 batch["milestones_total"] = end.get("milestones_total")
             batch["episodes"].append(episode_entry(k + 1, s, run_dir, end))

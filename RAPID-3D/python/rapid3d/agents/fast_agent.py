@@ -3,7 +3,7 @@ spaced S seconds apart (options in rapid3d/vlm/ablation.py, loops in rapid3d/vlm
 and async_agent.py). slow_agent.py is the same agent with the slow model.
 """
 
-from rapid3d.vlm.ablation import PARAMS, make_agent
+from rapid3d.vlm.ablation import PARAMS, canonical as CANONICAL, make_agent  # noqa: F401
 from rapid3d.vlm.models import FAST
 
 DESCRIPTION = (f"{FAST.name}: sync or async, up to N images per call spaced S s apart; "

@@ -19,6 +19,11 @@ PARAMS = [
 ]
 
 
+def canonical(params: dict) -> dict:
+    """With one image the spacing has no effect: all such settings are the same as "turns"."""
+    return {**params, "spacing_s": "turns"} if params.get("frames") == 1 else params
+
+
 def make_agent(spec: ModelSpec):
     """An agent `play(page, info)` that builds the sync or async agent of `spec` with the
     FrameSpec from info["params"] for this episode."""
