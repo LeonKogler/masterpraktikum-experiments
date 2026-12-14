@@ -107,7 +107,8 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
         from rapid3d.vlm.models import FAST
         model = ScriptedModel(['{"actions": [["turn", 75, 0], ["w", 1000]], "memory": null}']
                               + ['{"actions": [["w", 1000]], "memory": null}'] * 100, latency_ms=300)
-        agent = make_async_agent(FAST, client=lambda s: model, first_latency_s=0.3)
+        from rapid3d.vlm.frames import FrameSpec
+        agent = make_async_agent(FAST, FrameSpec(1, 1), client=lambda s: model, first_latency_s=0.3)
         end = await asyncio.wait_for(run_episode(self.page, agent, "test_room", seed=1, speed=4), 15)
         self.assertEqual(end["reason"], "success")
         log = json.loads((self.page.run_dir / "log.json").read_text())
@@ -116,6 +117,31 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
         released = [e for e in log if e["type"] == "input" and not e["keys"] and chunks[0]["start_tick"] < e["tick"] < end["tick"]]
         self.assertEqual(released, [], "no key release between chunks when the model is fast enough")
         await self.replay_ok(self.page.run_dir)
+
+    async def test_agent_with_spaced_frames_end_to_end(self):
+        from tests.test_async_agent import ScriptedModel
+        from rapid3d.vlm.frames import FrameSpec
+        from rapid3d.vlm.models import FAST
+        from rapid3d.vlm.sync_agent import make_sync_agent
+        model = ScriptedModel(['{"actions": [["turn", 75, 0], ["w", 1000]], "memory": null}']
+                              + ['{"actions": [["w", 1000]], "memory": null}'] * 100, latency_ms=300)
+        agent = make_sync_agent(FAST, FrameSpec(3, 0.5), client=lambda s: model)
+        end = await asyncio.wait_for(run_episode(self.page, agent, "test_room", seed=1, speed=4), 15)
+        self.assertEqual(end["reason"], "success")
+        d = self.page.run_dir
+        log = json.loads((d / "log.json").read_text())
+        frames = {e["frame_id"]: e for e in log if e["type"] == "frame"}
+        samples = [i for i, e in frames.items() if e.get("sample")]
+        self.assertGreater(len(samples), 5, "frames taken in the background are marked")
+        calls = [e["event"] for e in log if e["type"] == "agent" and e["event"]["type"] == "model_call"]
+        self.assertEqual(len(calls[-1]["images"]), 3)
+        used = {i for c in calls for i in c["images"]}
+        saved = {int(f.name.split("_")[0]) for f in (d / "frames").iterdir()}
+        self.assertTrue(used <= saved, "every image sent to the model is saved")
+        self.assertFalse((set(samples) - used) & saved, "unused background frames are not saved")
+        ticks = [frames[i]["tick"] for i in calls[-1]["images"]]
+        self.assertTrue(all(15 <= b - a <= 45 for a, b in zip(ticks, ticks[1:])), f"about 30 ticks apart: {ticks}")
+        await self.replay_ok(d)
 
     async def test_run_episode_stops_the_agent_on_success(self):
         cancelled = asyncio.Event()
@@ -174,7 +200,8 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
             async with http.get(f"{self.gw.url}api/agents") as r:
                 self.assertIn("random_agent", [a["name"] for a in await r.json()])
             for bad, status in (({"agent": "nope"}, 400), ({"task": "nope"}, 400), ({"page_id": "nope"}, 409),
-                                ({"runs": 0}, 400)):
+                                ({"runs": 0}, 400), ({"params": {"frames": 4}}, 400),
+                                ({"agent": "fast_agent", "params": {"frames": 5}}, 400)):
                 async with http.post(f"{self.gw.url}api/batches", json={**start, **bad}) as r:
                     self.assertEqual(r.status, status, bad)
             async with http.post(f"{self.gw.url}api/batches", json=start) as r:
@@ -189,6 +216,9 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(e["reason"], ("success", "time_limit"))
                 self.assertGreater(e["acts"], 0)
             self.assertEqual(b["summary"]["episodes"], 2)
+            self.assertEqual(b["params"], {})
+            self.assertEqual(len(b["summary"]["success_ci95"]), 2)
+            self.assertIsNotNone(b["summary"]["held_share"])
             async with http.get(f"{self.gw.url}api/batches") as r:
                 self.assertEqual([x["id"] for x in await r.json()], [bid])
             async with http.get(f"{self.gw.url}api/batches/{bid}/files/{b['episodes'][0]['dir']}/log.json") as r:

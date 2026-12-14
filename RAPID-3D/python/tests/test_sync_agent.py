@@ -5,6 +5,7 @@ import json
 import unittest
 
 from rapid3d.gateway import Frame
+from rapid3d.vlm.frames import FrameSpec
 from rapid3d.vlm.models import FAST, SLOW
 from rapid3d.vlm.sync_agent import make_sync_agent
 
@@ -24,7 +25,7 @@ class FakePage:
     def tick(self) -> int:
         return round((asyncio.get_running_loop().time() - self.t0) * 60 * SPEED)
 
-    async def observe(self):
+    async def observe(self, sample=False):
         self.frames += 1
         t = self.tick()
         return Frame(self.frames - 1, t, round(t * 1000 / 60), b"\x89PNG fake", None)
@@ -72,7 +73,7 @@ async def run_turns(spec, n_calls):
         return models[-1]
 
     page = FakePage()
-    task = asyncio.create_task(make_sync_agent(spec, client=client)(page, INFO))
+    task = asyncio.create_task(make_sync_agent(spec, FrameSpec(1, 1), client=client)(page, INFO))
     while not models or len(models[0].calls) < n_calls:
         await asyncio.sleep(0.005)
     task.cancel()
@@ -92,19 +93,21 @@ class SyncAgent(unittest.IsolatedAsyncioTestCase):
         page, model = await run_turns(FAST, 4)
         first, second, third, fourth = model.calls[:4]
         self.assertIn("at most 1000 ms in total", first[0]["content"])
-        self.assertEqual(sum(p["type"] == "image_url" for p in first[1]["content"]), 1)
-        self.assertEqual(sum(p["type"] == "image_url" for p in third[1]["content"]), 3)
-        self.assertEqual(sum(p["type"] == "image_url" for p in fourth[1]["content"]), 3, "at most 3 images")
+        self.assertIn("Each turn you get the newest image.", first[0]["content"])
+        for c in (first, third, fourth):
+            self.assertEqual(sum(p["type"] == "image_url" for p in c[1]["content"]), 1, "one image per call")
+        self.assertEqual(texts(first)[1], "Your last turns: none yet.")
 
         t = texts(second)
-        self.assertRegex(t[0], r'Then you thought for \d+ ms, pressing nothing, and \[\["turn", 45, 0\], \["w", 3000\]\] '
-                               r'ran for \d+ ms \(cut off at 1000 ms\)\.')
-        ran = int(t[0].split("ran for ")[1].split(" ms")[0])
+        self.assertRegex(t[1], r'^Your last turns \(oldest first\):\n- \d+ ms ago you looked\. Then you thought for \d+ ms, '
+                               r'pressing nothing, and \[\["turn", 45, 0\], \["w", 3000\]\] ran for \d+ ms \(cut off at 1000 ms\)\.$')
+        ran = int(t[1].split("ran for ")[1].split(" ms")[0])
         self.assertAlmostEqual(ran, 1000, delta=60, msg="the list is cut at the budget")
         self.assertIn("Your memory: goal is right", t)
-        self.assertIn("(newest). Your last answer took", t[1])
+        self.assertIn("(newest). Your last answer took", t[0])
 
         t = texts(third)
+        self.assertEqual(t[1].count("\n- "), 2, "the last two turns")
         self.assertIn("your answer was invalid (no JSON object, only text), so nothing ran.", t[1])
         self.assertIn("Your memory: goal is right", t, "an invalid answer keeps the memory")
 
@@ -130,9 +133,9 @@ class SyncAgent(unittest.IsolatedAsyncioTestCase):
         page, model = await run_turns(SLOW, 2)
         self.assertIn("at most 4000 ms in total", model.calls[0][0]["content"])
         t = texts(model.calls[1])
-        ran = int(t[0].split("ran for ")[1].split(" ms")[0])
+        ran = int(t[1].split("ran for ")[1].split(" ms")[0])
         self.assertAlmostEqual(ran, 3000, delta=60, msg="3 s fit into the 4 s budget")
-        self.assertNotIn("cut off", t[0])
+        self.assertNotIn("cut off", t[1])
         self.assertEqual(page.logs[0]["model_id"], "openai/gpt-6-luna")
 
 

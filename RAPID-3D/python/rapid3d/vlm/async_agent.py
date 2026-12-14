@@ -1,6 +1,6 @@
 """The asynchronous VLM agent: the model thinks while the actions run.
 
-Same model, prompt layout, history and action budget as the synchronous agent
+Same model, images, prompt layout, history and action budget as the synchronous agent
 (sync_agent.py); only the timing differs:
 
 - The model is called without a break: as soon as an answer has arrived (and its actions have
@@ -27,20 +27,22 @@ from collections import deque
 from collections.abc import Callable
 
 from .actions import actions_between, parse_answer, planned_ticks, run_actions
+from .frames import FrameBuffer, FrameSpec
 from .models import ModelSpec
 from .openrouter import OpenRouter
 from .prompts import AsyncTurn, ms_of_ticks, system_prompt, text_only, user_content_async
 
-PROMPT_VERSION = "async-2"
+PROMPT_VERSION = "async-frames-1"
 TICK_HZ = 60
 RECENT = 5                 # expected answer time = median of the last RECENT answers
 
 
-def make_async_agent(spec: ModelSpec, budget_ms: int | None = None, client: Callable[[ModelSpec], object] | None = None,
-                     first_latency_s: float | None = None):
-    """An agent `play(page, info)` that calls `spec` asynchronously with this action budget per
-    chunk (default: the model's E0 p90 rounded up to whole seconds, as in the synchronous
-    agent). `first_latency_s`: expected answer time before the first answer (default E0 p90)."""
+def make_async_agent(spec: ModelSpec, frames: FrameSpec, budget_ms: int | None = None,
+                     client: Callable[[ModelSpec], object] | None = None, first_latency_s: float | None = None):
+    """An agent `play(page, info)` that calls `spec` asynchronously with these images per call
+    and this action budget per chunk (default: the model's E0 p90 rounded up to whole seconds,
+    as in the synchronous agent). `first_latency_s`: expected answer time before the first
+    answer (default E0 p90)."""
     budget = budget_ms or spec.budget_ms
     make_client = client or OpenRouter
     first = spec.e0_p90_s if first_latency_s is None else first_latency_s
@@ -48,8 +50,9 @@ def make_async_agent(spec: ModelSpec, budget_ms: int | None = None, client: Call
     async def play(page, info: dict) -> None:
         task, speed = info["task"], info["speed"]
         keys = list(task["keys"])
-        system = system_prompt(task, budget, mode="async")
+        system = system_prompt(task, budget, frames, mode="async")
         await page.log({"type": "agent_config", "mode": "async", "prompt_version": PROMPT_VERSION,
+                        "frames": frames.public(),
                         "model": spec.name, "model_id": spec.model, "provider": spec.provider,
                         "reasoning": spec.reasoning, "max_tokens": spec.max_tokens, "temperature": spec.temperature,
                         "budget_ms": budget, "e0_p90_s": spec.e0_p90_s, "e0_setting": spec.e0_setting,
@@ -67,7 +70,7 @@ def make_async_agent(spec: ModelSpec, budget_ms: int | None = None, client: Call
             turn.end_tick = r["end_tick"]
 
         try:
-            async with make_client(spec) as model:
+            async with make_client(spec) as model, FrameBuffer(page, frames, speed) as buffer:
                 while True:
                     f = await page.observe()
                     while f.tick < after:
@@ -76,7 +79,8 @@ def make_async_agent(spec: ModelSpec, budget_ms: int | None = None, client: Call
                     if running is not None and running[1].done() and not running[1].cancelled() \
                             and running[1].exception() is not None:
                         raise running[1].exception()      # e.g. the page refused an act
-                    turn = AsyncTurn(f.frame_id, f.tick, f.time_ms, f.png)
+                    turn = AsyncTurn(f.frame_id, f.tick, f.time_ms)
+                    images = buffer.pick(f)
                     expected = round(statistics.median(answer_ticks)) if answer_ticks else round(first * TICK_HZ)
                     if running is not None:
                         last = running[0]
@@ -85,7 +89,7 @@ def make_async_agent(spec: ModelSpec, budget_ms: int | None = None, client: Call
                     else:
                         meanwhile = actions_between([], 0, expected)
                     messages = [{"role": "system", "content": system},
-                                {"role": "user", "content": user_content_async(history, turn, meanwhile,
+                                {"role": "user", "content": user_content_async(history, turn, images, meanwhile,
                                                                                ms_of_ticks(expected), memory, budget)}]
                     res = await model.complete(messages)
                     if res["ok"]:
@@ -95,7 +99,8 @@ def make_async_agent(spec: ModelSpec, budget_ms: int | None = None, client: Call
                     n_call += 1
                     turn.answer_tick = await page.log({
                         "type": "model_call", "call": n_call, "model": spec.name, "frame_id": f.frame_id,
-                        "frame_tick": f.tick, "images": [t.frame_id for t in [*history[-2:], turn]],
+                        "frame_tick": f.tick,
+                        "images": [x.frame_id for x in images],
                         "expected_answer_ms": ms_of_ticks(expected), "expected_meanwhile": meanwhile,
                         "valid": reason is None, "invalid_reason": reason, "answer_notes": notes,
                         **{k: v for k, v in res.items() if k != "ok"},

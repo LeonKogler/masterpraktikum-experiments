@@ -4,7 +4,10 @@
 // Requests (gateway -> page) carry an "id"; every answer repeats it and has "ok".
 //   {op: "reset",   task, seed, speed?, meta?}  start a new episode at once (clock running);
 //                                               a running episode is aborted first
-//   {op: "observe"}                             take a frame now
+//   {op: "observe", sample?}                    take a frame now; sample: true marks a frame
+//                                               taken in the background for later use (logged
+//                                               with sample: true; the gateway does not save it
+//                                               unless it is sent to the model)
 //   {op: "act",     keys, yaw?, pitch?}         hold these keys from the next tick on (until
 //                                               the next act) and turn once by yaw, pitch
 //   {op: "log",     event}                      add an agent event (e.g. a model call) to the log
@@ -91,7 +94,7 @@ export class AgentSession {
         const tick = ep.tick;
         const png = this.hooks.capture(ep.world);
         const frame_id = this.frameId++;
-        ep.log.push(tick, "frame", { frame_id });
+        ep.log.push(tick, "frame", msg.sample === true ? { frame_id, sample: true } : { frame_id });
         return { frame_id, tick, time_ms: msOfTick(tick), png_b64: png };
       }
       case "act": {

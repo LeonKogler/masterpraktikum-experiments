@@ -93,3 +93,6 @@ details.call summary { cursor: pointer; font-size: 14px; }
 .figs figcaption { font-size: 13px; margin-bottom: 4px; }
 .figs img { width: 100%; display: block; border: 1px solid var(--line); }
 .prompttext { white-space: pre-wrap; font-size: 13px; margin: 6px 0; }
+.settings.params { margin-top: 8px; }
+table.results.stats { margin-bottom: 8px; }
+table.results.stats td:first-child { white-space: nowrap; }

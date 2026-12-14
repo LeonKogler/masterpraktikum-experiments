@@ -27,10 +27,20 @@ export interface Segment {
 export function parseEpisode(events: Ev[]) {
   const end = events.find((e) => e.type === "episode_end");
   const endTick = end ? end.tick : Math.max(...events.map((e) => e.tick));
-  const frames = new Map<number, number>();
-  for (const e of events) if (e.type === "frame") frames.set(e.frame_id as number, e.tick);
-  const frameTicks = [...frames.values()].sort((a, b) => a - b);
   const agentEvents = events.filter((e) => e.type === "agent").map((e) => ({ tick: e.tick, ev: e.event as Record<string, unknown> }));
+  // frames the agent looked at: all frames except those taken in the background (sample: true)
+  // that were never sent to the model; only the others are saved in frames/
+  const sentImages = new Set(agentEvents.flatMap((a) => (a.ev.type === "model_call" ? (a.ev.images as number[] | undefined) ?? [] : [])));
+  const frames = new Map<number, number>();
+  const looks = new Map<number, number>();       // the frames each call was made on
+  let sampled = 0;
+  for (const e of events) {
+    if (e.type !== "frame") continue;
+    if (e.sample) sampled += 1;
+    else looks.set(e.frame_id as number, e.tick);
+    if (!e.sample || sentImages.has(e.frame_id as number)) frames.set(e.frame_id as number, e.tick);
+  }
+  const frameTicks = [...looks.values()].sort((a, b) => a - b);
   const config = agentEvents.find((a) => a.ev.type === "agent_config")?.ev ?? null;
   const chunks = agentEvents.filter((a) => a.ev.type === "chunk").map((a) => a.ev as { call: number; start_tick: number; planned_ticks: number });
   const chunkStarts = chunks.map((c) => c.start_tick).sort((a, b) => a - b);
@@ -56,7 +66,7 @@ export function parseEpisode(events: Ev[]) {
   // the frame the agent was still thinking about when the episode ended (the newest frame, if
   // no call answered it; an older unanswered frame was taken again because it was too early)
   const answered = new Set(calls.map((c) => c.frameId));
-  const newest = [...frames].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
+  const newest = [...looks].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
   const pending: [number, number][] =
     calls.length && newest && !answered.has(newest[0]) && newest[1] >= calls[calls.length - 1].answerTick ? [newest] : [];
 
@@ -86,6 +96,7 @@ export function parseEpisode(events: Ev[]) {
     end,
     endTick,
     frames,
+    sampled,
     config,
     calls,
     pending,

@@ -36,9 +36,10 @@ uv run python -m rapid3d.serve                   # http://127.0.0.1:8780/
   press Play. Each finished episode is saved to `runs/human/<participant>/<task>/`.
 - **Agents:** open http://127.0.0.1:8780/#/agent, pick an agent, a task, the number of runs N
   and the first seed, press Start. This tab runs the world, so keep it open and visible.
-  Results are at http://127.0.0.1:8780/#/results and in `runs/agent/<time>_<agent>_<task>/`.
-  Without the form: `uv run python -m rapid3d.run random_agent --task test_room --runs 5`
-  (own gateway on :8781; open the URL it prints).
+  Results are at http://127.0.0.1:8780/#/results and in `runs/agent/<time>_<agent>_<options>_<task>/`.
+  Without the form: `uv run python -m rapid3d.run fast_agent --task r3_barrels --runs 10
+  --param mode=sync --param frames=4 --param spacing_s=0.5` (own gateway on :8781; open the URL
+  it prints).
 - **Development:** `npm run dev` in `web/` serves the app with live reload on :5173 and
   forwards `/api` and `/ws` to a gateway on :8780.
 
@@ -52,9 +53,10 @@ uv run python -m rapid3d.serve                   # http://127.0.0.1:8780/
 | `web/test/` | Node tests (`npm test`) |
 | `web/scripts/replay.ts` | replays a logged episode and checks that it ends in the same state |
 | `python/rapid3d/gateway.py` | the gateway: `Page` (the four methods), `run_episode`, the HTTP API of the web app |
-| `python/rapid3d/agents/` | the agents, one file each, found automatically (`random_agent.py`, `sync_fast.py`, `sync_slow.py`, `async_fast.py`, `async_slow.py`) |
+| `python/rapid3d/agents/` | the agents, one file each, found automatically (`random_agent.py`, `fast_agent.py`, `slow_agent.py`) |
 | `python/rapid3d/vlm/` | shared code of the VLM agents, not part of the benchmark: E0's models, OpenRouter client, prompts (`prompts/`), E0-style action lists (`actions.py`: check, answer parser, `run_actions`), the synchronous loop |
-| `python/rapid3d/batch.py` | batches: one agent, one task, N runs; `batch.json` with results |
+| `python/rapid3d/batch.py` | batches: one agent (with its options), one task, N runs; `batch.json` with results |
+| `python/rapid3d/stats.py` | the statistics of a batch (per episode from the log, then over the batch) |
 | `python/rapid3d/serve.py`, `run.py` | start the server for the web app; run a batch from the command line |
 | `runs/` | output (not versioned) |
 
@@ -100,7 +102,10 @@ async with Gateway() as gw:                       # what the web app's Start but
 
 **Adding an agent.** Put a file in `python/rapid3d/agents/`; its name is the agent's name.
 It needs a one-line `DESCRIPTION` and `async def play(page, info)` (the `agent` above).
-`info` also holds `run` and `runs` (the episode's number in the batch). The agent list is read
+`info` also holds `run` and `runs` (the episode's number in the batch) and `params`. An agent
+can declare options as `PARAMS = [{"name", "label", "choices", "default"}, ...]`: the web app
+shows a select for each, the batch stores the chosen values (also in its folder name), and
+`play` finds them in `info["params"]` (on the command line: `--param name=value`). The agent list is read
 again for every batch, so new or changed agents need no server restart; a file that does not
 load is listed with its error. `play` runs inside the server's event loop: use async clients
 for model calls, or wrap blocking ones in `await asyncio.to_thread(...)`.
@@ -108,49 +113,74 @@ for model calls, or wrap blocking ones in `await asyncio.to_thread(...)`.
 `random_agent.py` turns by a random angle (up to ±90°), then holds one or two random keys for
 200 to 5000 ms, again and again. Its random numbers come from the episode's seed.
 
-**Synchronous VLM agents** (`sync_fast.py`, `sync_slow.py`; loop in `vlm/sync_agent.py`). Each
-turn: take a frame, send it with the frames of the last two turns to the model, wait for the
-answer (nothing is pressed, the world keeps running), run the action list for at most the
-action budget, release all keys, start the next turn. The prompt is E0's single-model prompt
-(`vlm/prompts/system_sync.txt`) without the 4-action limit and with the budget instead.
+**VLM agents** (`fast_agent.py`, `slow_agent.py`; options in `vlm/ablation.py`, loops in
+`vlm/sync_agent.py` and `vlm/async_agent.py`, images in `vlm/frames.py`). The two agents differ
+only in the model; three options are chosen per batch in the web app (or with `--param`):
+
+| Option | Choices | Default |
+|---|---|---|
+| `mode` | `sync`, `async` | `sync` |
+| `frames` (images per call, at most) | 1, 2, 3, 4, 6, 8, 10 | 3 |
+| `spacing_s` (time between images) | `turns`, 0.25, 0.5, 1, 2, 4 | `turns` |
 
 | Agent | Model (E0 pick, via OpenRouter) | E0 p90, 3 frames | Action budget |
 |---|---|---|---|
-| `sync_fast` | Gemma 4 31B @ ModelRun, reasoning off | 0.76 s | 1000 ms |
-| `sync_slow` | GPT-6 Luna (Medium) @ Google Vertex | 3.40 s | 4000 ms |
+| `fast_agent` | Gemma 4 31B @ ModelRun, reasoning off | 0.76 s | 1000 ms |
+| `slow_agent` | GPT-6 Luna (Medium) @ Google Vertex | 3.40 s | 4000 ms |
 
-- The budget is the model's E0 p90 rounded up to whole seconds. With answers about as long as
-  the budget, the agent thinks (idle) and acts about equally long. The asynchronous agents are
-  to use the same budget per action chunk, so the two modes differ only in idle time.
-- Longer lists are cut at the budget; the prompt then says "(cut off at 1000 ms)". An invalid
-  answer or a failed call runs nothing; the next prompt says why.
-- Thinking and action times in the prompt are game time from the platform's ticks.
+- **Images.** A call gets up to N images, the newest last, each labelled with its age; a list
+  in the prompt says what happened in the last two turns. With `spacing_s=turns` the images are
+  those taken at the start of the last N−1 model calls plus the newest, as in the first agents
+  (frames 3 + turns gives exactly their images); the gaps then depend on how long the model
+  thinks. With a number S the images are S seconds apart; past frames cannot
+  be rendered afterwards, so a buffer takes frames in the background every S/3 (at most every
+  0.5 s); image k is the buffered frame closest to newest − k·S, so the real gaps can differ
+  from S by up to about S/3 (the prompt gives every image's real age). Near the start of an
+  episode there are fewer images. Background frames are logged (`frame` with `sample: true`)
+  but only saved if sent to the model.
+- **Sync** (`mode=sync`). Each turn: take a frame, send it with the earlier images to the
+  model, wait for the answer (nothing is pressed, the world keeps running), run the action
+  list for at most the action budget, release all keys, start the next turn. The prompt is
+  E0's single-model prompt (`vlm/prompts/system_sync.txt`) without the 4-action limit and with
+  the budget instead.
+- **Async** (`mode=async`). The model thinks while the actions run: it is called again right
+  after each answer (once its actions have started). A valid answer's action list (a chunk, at
+  most the budget) starts at once and replaces the running chunk, which is cut short there;
+  the keys are not released in between. An invalid answer changes nothing. When a chunk ends
+  before the next answer, nothing is pressed. With the newest image the model is told when its
+  answer is expected (median of the last 5 answers, at the start the E0 p90) and which actions
+  will run until then, e.g. `[["w", 520], ["wait", 260]]` (`actions_between` in
+  `vlm/actions.py`). The prompt (`vlm/prompts/system_async.txt`) differs from the sync one only
+  in how turns work. Each chunk is logged (`agent` event `chunk`), so the episode view draws
+  thinking and acting in two lanes that overlap.
+- **Budget.** The model's E0 p90 (3 frames) rounded up to whole seconds, the same in both
+  modes, so they differ only in idle time. Longer lists are cut at the budget; the prompt then
+  says "(cut off at 1000 ms)". More images make calls slower; the budget stays the same.
+- An invalid answer or a failed call runs nothing; the next prompt says why. Thinking and
+  action times in the prompt are game time from the platform's ticks.
 - Every call is logged (`agent` events of type `model_call`): latency, tokens, cost, raw
-  answer, prompt text without images; the first event (`agent_config`) holds model, provider,
-  budget and the system prompt.
+  answer, prompt text without images, the ids of the images; the first event
+  (`agent_config`) holds mode, images, model, provider, budget and the system prompt.
 - They need `OPENROUTER_API_KEY` in the environment of the server process.
 
-**Asynchronous VLM agents** (`async_fast.py`, `async_slow.py`; loop in `vlm/async_agent.py`).
-Same models, budgets, history and answer format as the synchronous ones; the model thinks while
-the actions run:
-
-- The model is called without a break: right after an answer (once its actions have started)
-  the agent takes the next frame and calls again.
-- A valid answer's action list (a chunk, at most the budget) starts at once and replaces the
-  running chunk, which is cut short there; the keys are not released in between. An invalid
-  answer changes nothing. When a chunk ends before the next answer, nothing is pressed.
-- With the newest image the model is told when its answer is expected (median of the last 5
-  answers, at the start the E0 p90) and which actions will run until then, e.g.
-  `[["w", 520], ["wait", 260]]` (computed by `actions_between` in `vlm/actions.py`).
-- The prompt (`vlm/prompts/system_async.txt`) differs from the sync one only in how turns work.
-- Each chunk is logged (`agent` event `chunk`), so the episode view draws thinking and acting
-  in two lanes that overlap; a chunk's acting ends where the next one starts.
-
 **Batches and results.** A batch plays one task N times with the seeds seed … seed+N−1.
-`runs/agent/<time>_<agent>_<task>/batch.json` holds the settings, one entry per episode
-(result, time, deaths, number of acts, frames, agent events and lag events) and a summary
-(success rate, mean and median time to success, mean deaths); each episode has its own folder
-with frames, `log.json` and `end.json`. Stopping a batch aborts the running episode. The
+`runs/agent/<time>_<agent>[_<options>]_<task>/batch.json` holds the settings (with the agent's
+options), one entry per episode (result, time, progress, hits, milestone times, model calls,
+latencies, tokens, cost, share of time holding keys, acts, frames, lag events) and a summary
+(`python/rapid3d/stats.py`); each episode has its own folder with frames, `log.json` and
+`end.json`. The batch view shows the statistics over all finished episodes:
+
+- success rate with a Wilson 95% interval;
+- for progress, time to success, episode time, hits, time holding keys, calls, images and
+  cost per episode: n, mean, SD, 95% bootstrap interval of the mean, median, min, max;
+- per milestone: in how many episodes it was reached and how long it took; how many episodes
+  ended with 0, 1, … milestones;
+- model calls: invalid and failed answers, latency (mean, median, p90, max), tokens per call,
+  total cost;
+- a CSV of the episodes for your own analysis.
+
+Batches from before the statistics get them computed from their logs the first time they are
+opened. Stopping a batch aborts the running episode. The
 results view lists all batches and shows the episodes of each, with their logs. "details" opens
 one episode (`#/results/<batch>/<run>`, `web/src/app/episode_view.ts`):
 
@@ -224,6 +254,8 @@ cd python && uv run python -m unittest -v        # action lists, answer parser, 
   by the same rules as `run_actions`) through the test room. It checks that all 60 frames are at the recorded tick, position and view.
 - `python/tests/test_gateway.py` runs the real gateway against the real platform code in Node
   (`web/scripts/headless_page.ts`, without WebGL: every frame is a 1×1 PNG). It also replays the saved logs and runs batches of the random agent through the HTTP API.
+- `python/tests/test_frames.py` checks the spaced images (which frames are picked, fewer at the
+  start), the agents with options and the statistics (Wilson interval, bootstrap, milestones).
 - `web/test/reflex.test.ts` checks jumping, hits, respawn and milestones. It also checks solvability (R2):
   a scripted solver that reads the true state (`web/test/course_solver.ts`) solves every reflex task on
   seeds 1–5 without a hit, and the episodes replay exactly; an idle agent gets nothing; a random agent solves

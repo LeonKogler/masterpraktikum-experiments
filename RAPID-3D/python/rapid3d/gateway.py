@@ -12,6 +12,7 @@ An agent is an async function `agent(page, info)` that uses the four methods of 
 
     info  = await page.reset(task, seed)          # done for you by run_episode
     frame = await page.observe()                  # Frame(frame_id, tick, time_ms, png)
+    frame = await page.observe(sample=True)       # the same, kept only if page.save_frame(frame)
     tick  = await page.act(["w"], yaw=-30)        # hold w from the next tick on, turn once
     tick  = await page.log({"type": "model_call", ...})   # into the same tick-stamped log
 
@@ -115,15 +116,21 @@ class Page:
         self.run_dir = run_dir
         return info
 
-    async def observe(self) -> Frame:
-        """Take a frame now. The frame is also saved in the run folder."""
-        m = await self._request("observe")
-        png = base64.b64decode(m["png_b64"])
-        path = None
-        if self.run_dir:
-            path = self.run_dir / "frames" / f"{m['frame_id']:05d}_t{m['tick']}.png"
-            path.write_bytes(png)
-        return Frame(m["frame_id"], m["tick"], m["time_ms"], png, path)
+    async def observe(self, sample: bool = False) -> Frame:
+        """Take a frame now. The frame is also saved in the run folder, unless `sample` is set:
+        a frame taken in the background, in case it is needed later (the log marks it with
+        sample: true). Save such a frame with save_frame once it is sent to a model."""
+        m = await self._request("observe", **({"sample": True} if sample else {}))
+        f = Frame(m["frame_id"], m["tick"], m["time_ms"], base64.b64decode(m["png_b64"]), None)
+        if not sample:
+            self.save_frame(f)
+        return f
+
+    def save_frame(self, f: Frame) -> None:
+        """Save a frame in the run folder (frames/<id>_t<tick>.png), if it is not saved yet."""
+        if f.path is None and self.run_dir:
+            f.path = self.run_dir / "frames" / f"{f.frame_id:05d}_t{f.tick}.png"
+            f.path.write_bytes(f.png)
 
     async def act(self, keys: Iterable[str] = (), yaw: float = 0, pitch: float = 0) -> int:
         """Hold exactly these keys from the next tick on, until the next act (an empty list
@@ -344,9 +351,12 @@ class Gateway:
         d = self._batch_dir(req.match_info["id"])
         if d is None:
             return web.json_response({"error": "no such batch"}, status=404)
+        from .batch import needs_refresh, refresh_stats
         b = json.loads((d / "batch.json").read_text())
         if b.get("status") == "running" and b["id"] not in self.batches:
             b["status"] = "interrupted"          # the server was restarted while it ran
+        if needs_refresh(b):                     # written before the statistics: compute them once
+            b = await asyncio.to_thread(refresh_stats, d, b)
         return web.json_response(b)
 
     async def _batch_file(self, req: web.Request) -> web.StreamResponse:
@@ -377,8 +387,12 @@ class Gateway:
         found = discover().get(agent)
         if found is None or found.play is None:
             return web.json_response({"error": f"agent {agent} " + (f"cannot be loaded: {found.error}" if found else "not found")}, status=400)
-        folder = new_batch_dir(self.batch_root, agent, task)
-        t = asyncio.create_task(run_batch(page, agent, task, runs, seed, folder, speed=speed))
+        try:
+            params = found.check_params(body.get("params"))
+        except ValueError as e:
+            return web.json_response({"error": str(e)}, status=400)
+        folder = new_batch_dir(self.batch_root, agent, task, params)
+        t = asyncio.create_task(run_batch(page, agent, task, runs, seed, folder, speed=speed, params=params))
         t.page_id = page.page_id  # type: ignore[attr-defined]
         self.batches[folder.name] = t
         t.add_done_callback(lambda _t, k=folder.name: self.batches.pop(k, None))

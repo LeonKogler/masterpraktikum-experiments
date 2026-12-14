@@ -45,7 +45,7 @@ function summary(p: Parsed): HTMLElement {
       ["Cost", `${cost.toFixed(4)} $`],
     );
   }
-  rows.push(["Frames · acts · lag events", `${p.frames.size} · ${p.acts.length} · ${p.lags.length}`]);
+  rows.push(["Frames · acts · lag events", `${p.frames.size}${p.sampled ? ` (+ ${p.sampled} taken in the background, not saved unless sent)` : ""} · ${p.acts.length} · ${p.lags.length}`]);
   if (p.config) rows.push(["Agent", `${String(p.config.model)} · budget ${String(p.config.budget_ms)} ms · ${String(p.config.mode)}`]);
   return h("dl", { class: "facts" }, ...rows.flatMap(([k, v]) => [h("dt", {}, k), h("dd", {}, v)]));
 }

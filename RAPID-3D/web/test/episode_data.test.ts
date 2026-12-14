@@ -71,3 +71,22 @@ test("asynchronous agent: acting comes from the chunk events and overlaps thinki
   assert.equal(p.acting, 109);
   assert.deepEqual(p.pending, [[2, 130]]);
 });
+
+test("background frames: only those sent to the model count as frames; they never end a turn", () => {
+  const log: Ev[] = [
+    ev(0, "episode_start", { task: "test_room", seed: 1 }),
+    ev(0, "frame", { frame_id: 0, sample: true }),
+    ev(20, "frame", { frame_id: 1, sample: true }),
+    ev(40, "frame", { frame_id: 2 }),
+    ev(90, "agent", { event: { type: "model_call", frame_id: 2, frame_tick: 40, valid: true, images: [0, 2] } }),
+    ev(100, "frame", { frame_id: 3, sample: true }),
+    ev(140, "frame", { frame_id: 4 }),
+    ev(150, "frame", { frame_id: 5, sample: true }),
+    ev(300, "episode_end", { reason: "time_limit", tick: 300 }),
+  ];
+  const p = parseEpisode(log);
+  assert.deepEqual([...p.frames.keys()].sort(), [0, 2, 4]);
+  assert.equal(p.sampled, 4);
+  assert.deepEqual([p.calls[0].actFrom, p.calls[0].actTo], [90, 140], "acting ends at the next look, not at a background frame");
+  assert.deepEqual(p.pending, [[4, 140]]);
+});

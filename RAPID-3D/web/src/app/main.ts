@@ -14,7 +14,8 @@ import { FrameRenderer } from "../platform/renderer.ts";
 import { AgentSession } from "../platform/session.ts";
 import { type TaskSpec } from "../platform/task.ts";
 import { TASKS } from "../tasks/index.ts";
-import { type Batch, type BatchStatus, batchFile, getBatch, listAgents, listBatches, percent, seconds, startBatch, stopBatch } from "./agent_runs.ts";
+import { type AgentParam, type Batch, type BatchStatus, type ParamValue, agentLabel, batchFile, getBatch, listAgents, listBatches, percent, seconds, startBatch, stopBatch } from "./agent_runs.ts";
+import { batchStats } from "./batch_stats.ts";
 import { type Child, h } from "./dom.ts";
 import { episodeView } from "./episode_view.ts";
 import { HumanInput } from "./human_input.ts";
@@ -226,13 +227,29 @@ function agentView(): void {
   stopBtn.disabled = true;
   const agentInfo = h("p", { class: "meta" });
   const progress = h("p", { class: "progress" });
+  // the chosen agent's options (its PARAMS), one select each
+  const paramBox = h("section", { class: "settings params" });
+  let paramSels: { p: AgentParam; sel: HTMLSelectElement }[] = [];
   let descriptions = new Map<string, string>();
-  const showAgent = () => (agentInfo.textContent = descriptions.get(agentSel.value) ?? "");
+  let paramsOf = new Map<string, AgentParam[]>();
+  const showAgent = () => {
+    agentInfo.textContent = descriptions.get(agentSel.value) ?? "";
+    paramSels = (paramsOf.get(agentSel.value) ?? []).map((p) => {
+      const sel = h("select", {}, ...p.choices.map((c) => h("option", { value: String(c) }, String(c)))) as HTMLSelectElement;
+      sel.value = String(p.default);
+      return { p, sel };
+    });
+    paramBox.replaceChildren(...paramSels.map(({ p, sel }) => h("label", {}, `${p.label ?? p.name} `, sel)));
+    paramBox.hidden = paramSels.length === 0;
+  };
+  const chosenParams = (): Record<string, ParamValue> =>
+    Object.fromEntries(paramSels.map(({ p, sel }) => [p.name, p.choices.find((c) => String(c) === sel.value) ?? sel.value]));
   agentSel.addEventListener("change", showAgent);
 
   listAgents()
     .then((list) => {
       descriptions = new Map(list.map((a) => [a.name, a.error ? `cannot be loaded: ${a.error}` : a.description]));
+      paramsOf = new Map(list.map((a) => [a.name, a.params ?? []]));
       agentSel.replaceChildren(...list.map((a) => {
         const o = h("option", { value: a.name }, a.name) as HTMLOptionElement;
         o.disabled = !!a.error;
@@ -255,7 +272,7 @@ function agentView(): void {
         const b = await getBatch(id);
         const cur = b.current ? ` · now run ${b.current.run} (seed ${b.current.seed})` : "";
         progress.replaceChildren(
-          `${b.agent} on ${b.task}: ${b.episodes.length}/${b.runs} done${cur} · ${b.summary.successes} solved · ${b.status}`,
+          `${agentLabel(b)} on ${b.task}: ${b.episodes.length}/${b.runs} done${cur} · ${b.summary.successes} solved · ${b.status}`,
           b.error ? ` · ${b.error}` : "",
           "  ",
           h("a", { href: `#/results/${id}` }, "results →"),
@@ -277,7 +294,7 @@ function agentView(): void {
   startBtn.addEventListener("click", async () => {
     progress.textContent = "starting …";
     try {
-      const { id } = await startBatch({ page_id: pageId, agent: agentSel.value, task: taskSel.value, runs: Number(runs.value), seed: Number(seed.value) });
+      const { id } = await startBatch({ page_id: pageId, agent: agentSel.value, task: taskSel.value, runs: Number(runs.value), seed: Number(seed.value), params: chosenParams() });
       watch(id);
     } catch (e) {
       progress.textContent = `could not start: ${String((e as Error).message)}`;
@@ -300,6 +317,7 @@ function agentView(): void {
       startBtn,
       stopBtn,
     ),
+    paramBox,
     agentInfo,
     progress,
     h("div", { class: "view" }, renderer.canvas),
@@ -386,7 +404,7 @@ function resultsView(): void {
         "tr",
         {},
         td(h("a", { href: `#/results/${b.id}` }, b.started)),
-        td(b.agent),
+        td(agentLabel(b)),
         td(b.task),
         td(`${b.episodes.length}/${b.runs}`),
         td(h("span", { class: `state ${b.status}` }, STATUS_LABEL[b.status] ?? b.status)),
@@ -422,7 +440,7 @@ function batchView(id: string): void {
       ? h("button", { class: "secondary", onclick: () => void stopBatch(id).then(load) }, "Stop")
       : null;
     const parts: Child[] = [
-      h("h2", {}, `${b.agent} on ${b.task}`),
+      h("h2", {}, `${agentLabel(b)} on ${b.task}`),
       h("p", {}, b.description),
       h("p", { class: "meta" },
         `Seeds ${b.seed}–${b.seed + b.runs - 1} · speed ${b.speed} · started ${b.started}` + (b.finished ? ` · finished ${b.finished}` : "") + ` · id ${b.id}`),
@@ -436,6 +454,8 @@ function batchView(id: string): void {
         `time to success: mean ${seconds(b.summary.mean_time_to_success_ms)}, median ${seconds(b.summary.median_time_to_success_ms)} · ` +
         `mean progress ${b.summary.mean_progress == null ? "–" : percent(b.summary.mean_progress)} · ` +
         `mean hits ${b.summary.mean_hits == null ? "–" : b.summary.mean_hits.toFixed(1)}`),
+      batchStats(b),
+      h("h3", {}, "Episodes"),
     ];
     head.replaceChildren(...parts.filter((x): x is Node | string => !!x));
     body.replaceChildren(...b.episodes.map((e) => h(
@@ -447,8 +467,11 @@ function batchView(id: string): void {
       td(seconds(e.time_ms)),
       td(e.progress == null ? "–" : percent(e.progress)),
       td(String(e.hits ?? "–")),
+      td(e.calls == null ? "–" : String(e.calls)),
+      td(e.latencies_s?.length ? `${[...e.latencies_s].sort((x, y) => x - y)[Math.floor((e.latencies_s.length - 1) / 2)].toFixed(2)} s` : "–"),
+      td(e.cost_usd ? `$${e.cost_usd.toFixed(4)}` : "–"),
       td(String(e.acts)),
-      td(String(e.frames)),
+      td(e.frames_sampled ? `${e.frames} + ${e.frames_sampled}` : String(e.frames)),
       td(String(e.agent_events)),
       td(e.lag_events ? h("span", { class: "error" }, String(e.lag_events)) : "0"),
       td(h("a", { href: `#/results/${id}/${e.dir}` }, "details"), " · ", h("a", { href: batchFile(id, `${e.dir}/log.json`), download: `${id}_${e.dir}_log.json` }, "log")),
@@ -471,9 +494,9 @@ function batchView(id: string): void {
     h("p", {}, h("a", { href: "#/results" }, "← Agent results")),
     head,
     h("table", { class: "results" },
-      h("thead", {}, h("tr", {}, ...["Run", "Seed", "Result", "Time", "Progress", "Hits", "Acts", "Frames", "Agent events", "Lag", ""].map((x) => h("th", {}, x)))),
+      h("thead", {}, h("tr", {}, ...["Run", "Seed", "Result", "Time", "Progress", "Hits", "Calls", "Latency (median)", "Cost", "Acts", "Frames", "Agent events", "Lag", ""].map((x) => h("th", {}, x)))),
       body),
-    h("p", { class: "meta" }, "Acts: calls of page.act. Frames: calls of page.observe. Agent events: page.log calls (e.g. model calls). Lag: times the browser fell more than 1 s behind; episodes with lag ran slower than real time for a moment."),
+    h("p", { class: "meta" }, "Acts: calls of page.act. Frames: calls of page.observe (+ frames taken in the background for spaced images, not saved unless sent to the model). Agent events: page.log calls (e.g. model calls). Lag: times the browser fell more than 1 s behind; episodes with lag ran slower than real time for a moment."),
   );
   cleanup = () => {
     if (timer) clearInterval(timer);

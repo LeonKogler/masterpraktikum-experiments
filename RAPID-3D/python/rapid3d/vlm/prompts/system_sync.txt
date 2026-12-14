@@ -7,7 +7,7 @@ Time per answer: the key presses and waits of one answer may last at most $budge
 
 How your turns work: you get the newest image and think. While you think you press nothing, but the game keeps running. Then your actions run one after another, and the next image is taken when they have finished, at the latest $budget_ms ms after they started. So the next image comes about your thinking time plus the length of your actions after this one.
 
-Each turn you get the newest image and the images of your last two turns, oldest first. Every image is labelled with its age in milliseconds; 0 is the newest. The older images also say how long you thought after them and which actions then ran. You also get your memory: a short note you wrote yourself, empty at the start.
+$images
 
 Answer with one JSON object and nothing else:
 {"actions": [...], "memory": null}

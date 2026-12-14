@@ -34,7 +34,9 @@ class Agents(unittest.IsolatedAsyncioTestCase):
         a = agents["random_agent"]
         self.assertIsNone(a.error)
         self.assertTrue(a.description)
-        self.assertEqual(set(a.public()), {"name", "description", "error"})
+        self.assertEqual(set(a.public()), {"name", "description", "error", "params"})
+        self.assertEqual(a.public()["params"], [])
+        self.assertEqual(a.check_params(None), {})
 
     async def test_random_agent(self):
         moves = await random_moves(7)
