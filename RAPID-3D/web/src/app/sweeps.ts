@@ -7,7 +7,6 @@ import { type AgentEntry, type Batch, type ParamValue, type Sweep, getBatch, get
 import { comparison } from "./compare.ts";
 import { type Child, h } from "./dom.ts";
 
-const TIME_LIMIT_S = 120;
 const DEFAULT_TASKS = ["r3_barrels", "r4_gates"];
 
 /** The sweep form of agent mode. */
@@ -42,8 +41,10 @@ export function sweepForm(pageId: string, tasks: TaskSpec[]): { el: HTMLElement;
     const g = grid();
     const n = (a?.params ?? []).reduce((k, p) => k * (g[p.name]?.length ?? 0), 1);
     const eps = n * chosenTasks().length * Number(runs.value || 0);
+    const limits = chosenTasks().reduce((sum, id) => sum + (tasks.find((t) => t.id === id)?.timeLimitS ?? 0), 0);
+    const hours = (n * Number(runs.value || 0) * limits) / 3600;
     count.textContent = `up to ${n} setting${n === 1 ? "" : "s"} × ${chosenTasks().length} task(s) × ${runs.value} runs = up to ${eps} episodes, ` +
-      `at most ${((eps * TIME_LIMIT_S) / 3600).toFixed(1)} h (settings that behave the same, e.g. any spacing with one image, run once). ` +
+      `at most ${hours.toFixed(1)} h (settings that behave the same, e.g. any spacing with one image, run once). ` +
       `Every batch uses seeds ${seed.value}–${Number(seed.value) + Number(runs.value) - 1}.`;
   };
   const showAgent = () => {

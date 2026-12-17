@@ -29,7 +29,12 @@ from .agents import AgentInfo, discover, params_tag
 from .batch import needs_refresh, new_batch_dir, refresh_stats, run_batch
 from .gateway import Page
 
-TIME_LIMIT_S = 120          # of the reflex tasks; only used for the time estimate
+# time limits for the estimate printed before a sweep (the page knows the real ones)
+TIME_LIMIT_S = {"r": 120, "p": 180}
+
+
+def time_limit(task: str) -> float:
+    return TIME_LIMIT_S.get(task[:1], 180)
 
 
 def plan(agent: AgentInfo, grid: dict[str, list], tasks: list[str]) -> list[dict]:
@@ -160,7 +165,7 @@ async def main(a: argparse.Namespace) -> None:
         raise SystemExit(f"agent {a.agent}: {e}") from None
     n_set = len(items) // len(tasks)
     print(f"{n_set} settings x {len(tasks)} tasks x {a.runs} runs = {len(items) * a.runs} episodes, "
-          f"at most {len(items) * a.runs * TIME_LIMIT_S / 3600:.1f} h", flush=True)
+          f"at most {sum(time_limit(i['task']) for i in items) * a.runs / 3600:.1f} h", flush=True)
     for item in items[::len(tasks)]:
         print("  ", params_tag(item["params"]))
     if a.dry_run:

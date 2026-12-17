@@ -5,8 +5,11 @@ browser in which the world never pauses. This folder holds the platform: the liv
 agent interface (a Python gateway), and a web app in which humans can play the same tasks for
 the human baseline.
 
-**Tasks.** The five reflex tasks exist (design and pilot numbers: `docs/reflex_tasks.md`); the
-planning and combined tasks don't yet. The E0 test room (`test_room`) is listed under "Platform tests".
+**Tasks.** The five reflex tasks (design and pilot numbers: `docs/reflex_tasks.md`) and the five
+planning tasks (`docs/planning_tasks.md`) exist; the combined tasks don't yet. The E0 test room
+(`test_room`) is listed under "Platform tests".
+
+### Reflex tasks
 
 | Task | Hazard (section 1 → section 4 gets harder) | Jump needed |
 |---|---|---|
@@ -23,6 +26,25 @@ All five share one course (`web/src/tasks/common/course.ts`) and one rule:
 - **Milestones:** milestone k is reached when the player first enters zone k; milestone 4 is success.
 - **Progress** = milestones reached / 4.
 - **The seed** only changes the hazards' phases.
+
+### Planning tasks
+
+| Task | What the agent has to find out (milestones 1-4) |
+|---|---|
+| `p1_doors` | which token opens which of 4 doors; the key to door 4 lies back in room 3 (doors 1, 2, 3; green field behind door 4) |
+| `p2_workshop` | what each of 5 machines does, to make the object floating above the green pad: its colour, its shape, a ball on top, a base (objects with 1, 2, 3 of these; ordered object delivered) |
+| `p3_bridges` | which plates raise which bridge tiles; 4 gaps with islands between them, gap k has k tiles and k plates before it, and only one set of those plates closes it (standing on island 1, 2, 3; green field past gap 4) |
+| `p4_blocks` | that blocks can be pushed and that blocks on all plates open a room's door; 3 rooms (doors 1, 2; a plate in room 3; green field behind door 3) |
+| `p5_portals` | where the portals of 6 look-alike rooms lead; the green room is 4 portals away (rooms 3, 2, 1 portals from it; green field) |
+
+All five share `web/src/tasks/common/rooms.ts` and these rules:
+- **The task:** the sentence is *"Walk onto the green field."*, except in P2. The keys are the same as in the reflex tasks; jumping is never needed.
+- **Touching, no interact key:** things react when the player walks into them or onto them, once per touch.
+- **Carrying:** at most one object, shown in the lower right of the view.
+- **No dead ends:** every wrong try can be undone (swap, fresh object, plate again, reset tile).
+- **Nothing is red** (red stays for hazards, for the combined tasks); green is the goal.
+- **Milestones:** 4, each a step that takes finding something out; the 4th is success, the green field right behind the last step. **Time limit:** 180 s.
+- **The seed** decides what each thing does and where things stand; every layout is solvable.
 
 ## Quick start
 
@@ -49,6 +71,7 @@ uv run python -m rapid3d.serve                   # http://127.0.0.1:8780/
 |---|---|
 | `web/src/platform/` | the platform, in TypeScript: `constants.ts` (60 Hz, 768×432), `input.ts` (per-tick input, the agent's held keys), `episode.ts`, `clock.ts` (live clock), `log.ts`, `replay.ts`, `renderer.ts`, `session.ts` (agent protocol, page side), `task.ts` (task interface), `player.ts` (first-person walker), `rng.ts` (seeded random numbers) |
 | `web/src/tasks/<id>/task.ts` | one task per folder; found automatically |
+| `web/src/tasks/common/` | shared parts of the tasks: the reflex course (`course.ts`), the rooms of the planning tasks (`rooms.ts`) |
 | `web/src/app/` | the web app: task list, human play, agent mode |
 | `web/test/` | Node tests (`npm test`) |
 | `web/scripts/replay.ts` | replays a logged episode and checks that it ends in the same state |
@@ -274,7 +297,8 @@ side:
 3. Take all randomness from `new Rng(seed)`, never from `Math.random()`, and keep `step`
    free of wall-clock time. Then the same seed with the same inputs gives the same episode.
    `Player` gives a ready first-person walker (w/a/s/d, 2 m/s; `stepVertical` adds jumping and falling).
-   A course with a new kind of hazard section takes one `courseTask({...})` call (see the reflex tasks).
+   A course with a new kind of hazard section takes one `courseTask({...})` call (see the reflex tasks);
+   a planning task extends `RoomWorld` and is made with `planningTask({...})` (`common/rooms.ts`).
 4. Rebuild (`npm run build`). The task appears in the list and in agent mode, and
    `node scripts/replay.ts` can replay its logs.
 
@@ -283,7 +307,7 @@ side:
 ## Tests
 
 ```bash
-cd web && npm run typecheck && npm test          # held input, episodes, replay, E0 equivalence, reflex tasks
+cd web && npm run typecheck && npm test          # held input, episodes, replay, E0 equivalence, reflex and planning tasks
 cd python && uv run python -m unittest -v        # action lists, answer parser, agents, gateway and batches end to end
 ```
 
@@ -297,6 +321,11 @@ cd python && uv run python -m unittest -v        # action lists, answer parser, 
   a scripted solver that reads the true state (`web/test/course_solver.ts`) solves every reflex task on
   seeds 1–5 without a hit, and the episodes replay exactly; an idle agent gets nothing; a random agent solves
   at most 2 of 40 seeds (6 of 40 on R1, the known weak spot: `docs/reflex_tasks.md`).
+- `web/test/planning.test.ts` checks the rules of each planning task (swapping tokens, doors,
+  machines, plates, falling, pushing, the reset tile, portals) and that every seed gives a
+  solvable layout. A scripted solver (`web/test/plan_solver.ts`) solves each task on seeds 1–8 in
+  under half the time limit, and the episodes replay exactly. An idle agent gets nothing; a random
+  agent solves at most 2 of 40 seeds (rates over 200 seeds: `docs/planning_tasks.md`).
 - The WebGL drawing, the human controls and the web app's views are only tested by hand in a browser.
 
 ## Open decisions
