@@ -243,7 +243,7 @@ row ``fixed''. $N$ is the number of test seeds per condition.}
 \hline
 Answers & --- (prepares E1--E3) & RQ1 & RQ2 & RQ3, RQ4 \\
 Changes & candidate model & fast vs.\ slow model & sequential, asynchronous, staggered & trigger: continuous vs.\ help request \\
-Fixed & prompt, frames, action format & sequential mode & model; tasks & fast model in its best mode from E2; subgoal and memory \\
+Fixed & prompt, frames, action format & sequential mode; images per call from a pilot & model; tasks & fast model in its best mode from E2; subgoal and memory \\
 VLMs & about 12 candidates & fast; slow & fast; slow only if budget allows & fast + slow \\
 Tasks & recorded frames & all categories & all categories & all categories \\
 Size & 50 calls per model & $N$ per task & $N$ per task and mode & $N$ per task and trigger \\
@@ -482,6 +482,7 @@ and the benchmark and the hypotheses are frozen before the main runs.
 \ganttmilestone{Interface frozen, models chosen}{5} \\
 \ganttbar{Tasks, three categories}{5}{10} \\
 \ganttbar{Agent harness, pilots}{6}{10} \\
+\ganttbar{Pilot: images per call}{6}{7} \\
 \ganttbar{Subgoals and triggers}{8}{11} \\
 \ganttmilestone{Benchmark and hypotheses frozen}{10} \\
 \ganttbar{E1 single models, humans}{11}{12} \\
