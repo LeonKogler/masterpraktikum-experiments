@@ -59,7 +59,7 @@ uv run python -m rapid3d.serve                   # http://127.0.0.1:8780/
 - **Agents:** open http://127.0.0.1:8780/#/agent, pick an agent, a task, the number of runs N
   and the first seed, press Start. This tab runs the world, so keep it open and visible.
   Results are at http://127.0.0.1:8780/#/results and in `runs/agent/<time>_<agent>_<options>_<task>/`.
-  Without the form: `uv run python -m rapid3d.run fast_agent --task r3_barrels --runs 10
+  Without the form: `uv run python -m rapid3d.run gemma4_31b --task r3_barrels --runs 10
   --param mode=sync --param frames=4 --param spacing_s=0.5` (own gateway on :8781; open the URL
   it prints).
 - **Development:** `npm run dev` in `web/` serves the app with live reload on :5173 and
@@ -76,7 +76,7 @@ uv run python -m rapid3d.serve                   # http://127.0.0.1:8780/
 | `web/test/` | Node tests (`npm test`) |
 | `web/scripts/replay.ts` | replays a logged episode and checks that it ends in the same state |
 | `python/rapid3d/gateway.py` | the gateway: `Page` (the four methods), `run_episode`, the HTTP API of the web app |
-| `python/rapid3d/agents/` | the agents, one file each, found automatically (`random_agent.py`, `fast_agent.py`, `slow_agent.py`) |
+| `python/rapid3d/agents/` | the agents, one file each, found automatically (`random_agent.py`, `gemma4_31b.py`, `gpt6_luna.py`) |
 | `python/rapid3d/vlm/` | shared code of the VLM agents, not part of the benchmark: E0's models, OpenRouter client, prompts (`prompts/`), E0-style action lists (`actions.py`: check, answer parser, `run_actions`), the synchronous loop |
 | `python/rapid3d/batch.py` | batches: one agent (with its options), one task, N runs; `batch.json` with results |
 | `python/rapid3d/stats.py` | the statistics of a batch (per episode from the log, then over the batch) |
@@ -137,7 +137,7 @@ for model calls, or wrap blocking ones in `await asyncio.to_thread(...)`.
 `random_agent.py` turns by a random angle (up to ±90°), then holds one or two random keys for
 200 to 5000 ms, again and again. Its random numbers come from the episode's seed.
 
-**VLM agents** (`fast_agent.py`, `slow_agent.py`; options in `vlm/ablation.py`, loops in
+**VLM agents** (`gemma4_31b.py`, `gpt6_luna.py`; options in `vlm/ablation.py`, loops in
 `vlm/sync_agent.py` and `vlm/async_agent.py`, images in `vlm/frames.py`). The two agents differ
 only in the model; three options are chosen per batch in the web app (or with `--param`):
 
@@ -149,8 +149,8 @@ only in the model; three options are chosen per batch in the web app (or with `-
 
 | Agent | Model (E0 pick, via OpenRouter) | E0 p90, 3 frames | Action budget |
 |---|---|---|---|
-| `fast_agent` | Gemma 4 31B @ ModelRun, reasoning off | 0.76 s | 1000 ms |
-| `slow_agent` | GPT-6 Luna (Medium) @ Google Vertex | 3.40 s | 4000 ms |
+| `gemma4_31b` | Gemma 4 31B @ ModelRun, reasoning off | 0.76 s | 1000 ms |
+| `gpt6_luna` | GPT-6 Luna (Medium) @ Google Vertex | 3.40 s | 4000 ms |
 
 - **Images.** A call gets up to N images, the newest last, each labelled with its age; a list
   in the prompt says what happened in the last two turns. With `spacing_s=turns` the images are
@@ -218,7 +218,7 @@ one episode (`#/results/<batch>/<run>`, `web/src/app/episode_view.ts`):
 **Sweeps.** A sweep runs every combination of chosen option values of one agent on several
 tasks, N runs each with the same seeds, as ordinary batches one after the other on one page
 (`python/rapid3d/sweep.py`). Combinations that are the same setting are run once: an agent
-can define `CANONICAL(params)` (fast_agent and slow_agent: with 1 image the spacing does
+can define `CANONICAL(params)` (the VLM agents: with 1 image the spacing does
 not matter, so it is set to "turns"). The order keeps the tasks of a setting together, so a
 stopped sweep leaves whole settings. Start one in agent mode ("Sweep" below the batch form:
 tick the values and tasks; it shows how many settings, episodes and hours at most), or from
@@ -227,7 +227,7 @@ agent-mode URL to open in a browser tab (keep it visible):
 
 ```bash
 cd python
-uv run python -m rapid3d.sweep fast_agent --tasks r3_barrels,r4_gates \
+uv run python -m rapid3d.sweep gemma4_31b --tasks r3_barrels,r4_gates \
   --grid frames=1,2,4,8 --grid spacing_s=turns,0.25,1,4 --runs 10 --seed 101 --dry-run
 ```
 

@@ -1,6 +1,6 @@
-"""The fast model of E0 (Gemma 4 31B @ ModelRun), sync or async, with up to N images per call
-spaced S seconds apart (options in rapid3d/vlm/ablation.py, loops in rapid3d/vlm/sync_agent.py
-and async_agent.py). slow_agent.py is the same agent with the slow model.
+"""The fast model of E0 (Gemma 4 31B @ ModelRun, reasoning off), sync or async, with up to N images
+per call spaced S seconds apart (options in rapid3d/vlm/ablation.py, loops in rapid3d/vlm/sync_agent.py
+and async_agent.py). gpt6_luna.py is the same agent with the slow model.
 """
 
 from rapid3d.vlm.ablation import PARAMS, canonical as CANONICAL, make_agent  # noqa: F401

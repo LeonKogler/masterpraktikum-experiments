@@ -11,7 +11,7 @@ const ep = (seed: number, progress: number | null, success = progress === 1): Ba
 
 let n = 0;
 const batch = (task: string, params: Record<string, number | string>, progress: (number | null)[]): Batch => ({
-  id: `b${n}`, agent: "fast_agent", params, description: "", task, runs: progress.length, seed: 101, speed: 1,
+  id: `b${n}`, agent: "gemma4_31b", params, description: "", task, runs: progress.length, seed: 101, speed: 1,
   status: "done", error: null, started: `2026-12-14_00000${n++}`, finished: null, current: null,
   episodes: progress.map((p, i) => ep(101 + i, p)),
   summary: { episodes: progress.length } as Batch["summary"],

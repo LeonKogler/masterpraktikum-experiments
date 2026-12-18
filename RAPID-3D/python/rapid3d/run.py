@@ -2,7 +2,7 @@
 only a script opens the browser tab). Starts its own gateway; open the printed URL.
 
     uv run python -m rapid3d.run random_agent --task test_room --runs 5 --seed 1
-    uv run python -m rapid3d.run fast_agent --task r3_barrels --runs 10 \
+    uv run python -m rapid3d.run gemma4_31b --task r3_barrels --runs 10 \
         --param mode=sync --param frames=4 --param spacing_s=0.5
 
 The batch is stored and shown like one started from the web app (runs/agent/, #/results).

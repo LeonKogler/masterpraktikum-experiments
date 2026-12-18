@@ -144,7 +144,7 @@ export const startBatch = (b: { page_id: string; agent: string; task: string; ru
 export const stopBatch = (id: string) => api<{ stopped: boolean }>(`/api/batches/${encodeURIComponent(id)}/stop`, { method: "POST" });
 export const batchFile = (id: string, path: string) => `/api/batches/${encodeURIComponent(id)}/files/${path}`;
 
-/** The agent with its options, e.g. "fast_agent (sync, frames 4, spacing_s 0.5)". */
+/** The agent with its options, e.g. "gemma4_31b (sync, frames 4, spacing_s 0.5)". */
 export const agentLabel = (b: Pick<Batch, "agent" | "params">): string => {
   const p = Object.entries(b.params ?? {});
   return p.length ? `${b.agent} (${p.map(([k, v]) => (k === "mode" ? String(v) : `${k} ${v}`)).join(", ")})` : b.agent;

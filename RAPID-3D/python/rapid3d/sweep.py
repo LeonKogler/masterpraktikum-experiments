@@ -1,7 +1,7 @@
 """Sweeps: one agent, every combination of some of its options, on several tasks, N runs each,
 one batch after another on one page (for the frame-count ablation).
 
-    uv run python -m rapid3d.sweep fast_agent --tasks r3_barrels,r4_gates --runs 10 --seed 101 \\
+    uv run python -m rapid3d.sweep gemma4_31b --tasks r3_barrels,r4_gates --runs 10 --seed 101 \\
         --grid mode=sync --grid frames=1,2,4,8 --grid spacing_s=turns,0.25,1,4
 
 Every (setting, task) is an ordinary batch in runs/agent/ (batch.json says which sweep it

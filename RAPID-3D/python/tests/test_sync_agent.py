@@ -129,7 +129,7 @@ class SyncAgent(unittest.IsolatedAsyncioTestCase):
         for applied, next_frame in zip(page.applies, frame_ticks[1:]):
             self.assertGreaterEqual(next_frame, applied, "the frame after a turn-only answer shows the turn")
 
-    async def test_slow_agent_differs_only_in_model_and_budget(self):
+    async def test_gpt6_luna_differs_only_in_model_and_budget(self):
         page, model = await run_turns(SLOW, 2)
         self.assertIn("at most 4000 ms in total", model.calls[0][0]["content"])
         t = texts(model.calls[1])

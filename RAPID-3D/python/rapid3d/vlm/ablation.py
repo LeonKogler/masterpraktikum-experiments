@@ -1,6 +1,6 @@
 """The VLM agents' options: mode (sync/async), number of images per call and their spacing in
 time (frames.py). They are chosen per batch in the web app (or with --param in rapid3d.run)
-and reach the agent as info["params"]; the agent files (agents/fast_agent.py, slow_agent.py) only
+and reach the agent as info["params"]; the agent files (agents/gemma4_31b.py, gpt6_luna.py) only
 pick the model.
 """
 

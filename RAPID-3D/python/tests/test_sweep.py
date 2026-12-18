@@ -9,7 +9,7 @@ from rapid3d.sweep import parse_grid, plan
 
 class Plan(unittest.TestCase):
     def test_grid(self):
-        a = discover()["fast_agent"]
+        a = discover()["gemma4_31b"]
         items = plan(a, {"frames": ["1", "2", "4"], "spacing_s": ["turns", "0.5", "1"]}, ["r3_barrels", "r4_gates"])
         settings = [i["params"] for i in items[::2]]
         self.assertEqual(len(settings), 7, "frames 1 runs once, whatever the spacing")
@@ -19,7 +19,7 @@ class Plan(unittest.TestCase):
         self.assertTrue(all(i["status"] == "waiting" and i["batch"] is None for i in items))
 
     def test_errors(self):
-        a = discover()["fast_agent"]
+        a = discover()["gemma4_31b"]
         for grid, tasks in (({"frames": ["5"]}, ["r3_barrels"]), ({"colour": ["red"]}, ["r3_barrels"]),
                             ({"frames": []}, ["r3_barrels"]), ({"frames": ["2"]}, [])):
             with self.assertRaises(ValueError):

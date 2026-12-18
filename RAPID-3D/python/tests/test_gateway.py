@@ -201,7 +201,7 @@ class EndToEnd(unittest.IsolatedAsyncioTestCase):
                 self.assertIn("random_agent", [a["name"] for a in await r.json()])
             for bad, status in (({"agent": "nope"}, 400), ({"task": "nope"}, 400), ({"page_id": "nope"}, 409),
                                 ({"runs": 0}, 400), ({"params": {"frames": 4}}, 400),
-                                ({"agent": "fast_agent", "params": {"frames": 5}}, 400)):
+                                ({"agent": "gemma4_31b", "params": {"frames": 5}}, 400)):
                 async with http.post(f"{self.gw.url}api/batches", json={**start, **bad}) as r:
                     self.assertEqual(r.status, status, bad)
             async with http.post(f"{self.gw.url}api/batches", json=start) as r:

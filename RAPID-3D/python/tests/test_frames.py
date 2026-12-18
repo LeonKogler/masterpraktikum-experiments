@@ -146,7 +146,7 @@ class AgentsWithFrames(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(True, samples, "no background frames for a single image")
 
     async def test_params(self):
-        a = discover()["fast_agent"]
+        a = discover()["gemma4_31b"]
         self.assertIsNone(a.error)
         self.assertEqual(a.check_params({"frames": "4", "spacing_s": "0.5"}), {"mode": "sync", "frames": 4, "spacing_s": 0.5})
         self.assertEqual(a.check_params({}), {"mode": "sync", "frames": 3, "spacing_s": "turns"}, "default: the first agents' images")
@@ -155,7 +155,7 @@ class AgentsWithFrames(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(ValueError):
                 a.check_params(bad)
         self.assertEqual([p["name"] for p in a.public()["params"]], ["mode", "frames", "spacing_s"])
-        self.assertIsNone(discover()["slow_agent"].error)
+        self.assertIsNone(discover()["gpt6_luna"].error)
 
     async def test_frames_agent_uses_the_params(self):
         seen = []

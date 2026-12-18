@@ -53,7 +53,7 @@ from aiohttp import WSMsgType, web
 ROOT = Path(__file__).resolve().parents[2]
 WEB_DIST = ROOT / "web" / "dist"
 RUNS = ROOT / "runs"
-SAFE = re.compile(r"^[A-Za-z0-9_.-]{1,64}$")
+SAFE = re.compile(r"^[A-Za-z0-9_.-]{1,128}$")  # batch ids hold agent, options and task names
 
 
 class PlatformError(RuntimeError):
